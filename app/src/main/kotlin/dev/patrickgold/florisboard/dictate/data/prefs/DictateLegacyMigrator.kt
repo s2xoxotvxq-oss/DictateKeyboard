@@ -16,6 +16,7 @@ import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.dictate.DictateLanguages
 import dev.patrickgold.florisboard.dictate.DictatePromptsLayout
 import dev.patrickgold.florisboard.dictate.DictateReasoningEffort
+import dev.patrickgold.florisboard.dictate.data.mappings.DictateMappings
 import dev.patrickgold.florisboard.dictate.migratedChatReasoning
 import dev.patrickgold.florisboard.dictate.provider.DictateProxyType
 import dev.patrickgold.florisboard.dictate.provider.ProviderAccount
@@ -218,6 +219,30 @@ object DictateLegacyMigrator {
         }
         prefs.dictate.inputLanguagesSeeded.set(true)
     }
+    /**
+    * One-time seeding of the fork's preset custom mappings (fork customization #1): the handful of
+    * words the on-device SenseVoice reliably mishears in this fork's Japanese dictations, written
+    * as find-and-replace rules so they come out right from the first dictation on.
+    *
+    * Merges instead of replacing: a preset is added only when no existing rule already starts from
+    * the same word, so anything the user has entered or edited is never overwritten, reordered or
+    * duplicated — someone who already added "タイプレス → Typeless" by hand simply keeps theirs.
+    * Idempotent via `prefs.dictate.presetMappingsSeeded`.
+    *
+    * `wholeWord` is off for these: Japanese running text has no word boundaries for the \b of a
+    * whole-word rule to lean on, so a substring match is what makes them fire mid-sentence.
+    */
+    suspend fun seedPresetMappingsIfNeeded() {
+            val prefs by FlorisPreferenceStore
+            if (prefs.dictate.presetMappingsSeeded.get() return
+                    val current = prefs.dictate.customMappings.get()
+                        val known = current.items.map { it.from.lowercase() }.toSet()
+                            val missing = PRESET_MAPPINGS.filter { it.from.lowercase() !in known }
+                                if (missing.isNotEmpty()) {
+                                        prefs.dictate.customMappings.set(DictateMappings(current.items + missing))
+                                }
+                                    prefs.dictate.presetMappingsSeeded.set(true)
+                }
 
     /**
      * One-time fold of the deprecated flat credential prefs (api key, models, custom base URLs) into
@@ -410,7 +435,7 @@ object DictateLegacyMigrator {
      * The setting was one word for every provider, and the words belong to the model: Luna takes none and
      * Sol does not, Groq's gpt-oss takes only low to high. Each account with a chat model gets the old choice
      * in the words its model takes ([migratedChatReasoning]); an account that already has one keeps it.
-     * Idempotent: the old setting is reset once its value has moved, as with the certificates above.
+         * Idempotent: the old setting is reset once its value has moved, as with the certificates above.
      */
     suspend fun migrateReasoningToAccountsIfNeeded() {
         val prefs by FlorisPreferenceStore
@@ -586,7 +611,20 @@ object DictateLegacyMigrator {
         }
     }
 
-    private const val LEGACY_DEFAULT_PUNCTUATION_ID = "default"
+    
+                    /** The fork's preset find-and-replace rules; see [seedPresetMappingsIfNeeded]. */
+                
+                private val PRESET_MAPPINGS = listOf(
+                    
+                    DictateMappings.Mapping(from = "タイプレス", to = "Typeless", wholeWord = false),
+                    DictateMappings.Mapping(from = "タイプでス", to = "Typeless", wholeWord = false),
+                    
+                    DictateMappings.Mapping(from = "句闘点", to = "句読点", wholeWord = false),
+                    DictateMappings.Mapping(from = "当点", to = "句点", wholeWord = false),
+        DictateMappings.Mapping(from = "センスボイス", to = "SenseVoice", wholeWord = false),
+                        DictateMappings.Mapping(from = "ニューズ", to = "Muse", wholeWord = false),
+                    )
+                private const val LEGACY_DEFAULT_PUNCTUATION_ID = "default"
     private const val FRENCH_PUNCTUATION_ID = "french"
     private const val DEVANAGARI_PUNCTUATION_ID = "devanagari"
 
