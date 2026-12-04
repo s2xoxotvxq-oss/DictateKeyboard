@@ -244,7 +244,6 @@ object DictateLegacyMigrator {
                                     prefs.dictate.presetMappingsSeeded.set(true)
         prefs.dictate.presetMappingsSeedVersion.set(PRESET_MAPPINGS_VERSION)
     }
-                }
 
     /**
      * One-time fold of the deprecated flat credential prefs (api key, models, custom base URLs) into
