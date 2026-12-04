@@ -962,6 +962,13 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
                 key = "dictate__preset_mappings_seeded",
                 default = false,
             )
+        // Fork customization #2: which preset-list version has been seeded. Bumping the list's
+        // version (DictateLegacyMigrator.PRESET_MAPPINGS_VERSION) re-runs the merge on existing
+        // installs, so new presets reach them too; the merge only ever adds missing rules.
+        val presetMappingsSeedVersion = int(
+            key = "dictate__preset_mappings_seed_version",
+            default = 0,
+        )
         // Guard so the one-time import from the legacy Dictate SharedPreferences runs only once.
         val legacyImported = boolean(
             key = "dictate__legacy_imported",
