@@ -2598,9 +2598,21 @@ object DictateController {
         val stopLeftOff = !isLive && prefs.dictate.dropFinalFullStop.get() &&
             FinalFullStop.droppable(paragraphed, head = rawText.dropLast(text.length))
         // Deterministic find-and-replace dictionary (issue #129), applied right before insert.
-        val outputText = prefs.dictate.customMappings.get().apply(
+        val mappedText = prefs.dictate.customMappings.get().apply(
             if (stopLeftOff) paragraphed.dropLast(1) else paragraphed,
         )
+        // Japanese cleanup (fork customization #1): the on-device SenseVoice fragments a Japanese
+        // dictation with a space at every chunk seam and a "。" at nearly every breath, so the
+        // finished text is tidied here. After the mappings on purpose: the mappings keep seeing the
+        // transcript exactly as they were verified against (their whole-word rules lean on the
+        // spaces SenseVoice leaves), and the cleanup's space rule never touches the inside of a
+        // Latin replacement ("Typeless", "POCO F7"). A live prompt's answer is not a dictation and
+        // is left as it came.
+        val outputText = if (isLive) {
+                mappedText
+        } else {
+                JapaneseTextPostProcessor.process(mappedText, activeLanguage().code)
+        }
         // The space in front of it, if the field needs one (#443). Kept out of [outputText] on purpose:
         // the history, the re-insert cache and the clipboard copies hold the dictation, not the seam.
         val lead: String
