@@ -314,7 +314,7 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         // ("openai", "groq") or a "custom:<uuid>" endpoint. The actual key/model live in the keyring.
         val transcriptionProviderId = string(
             key = "dictate__transcription_provider_id",
-            default = "openai",
+            default = "local",
         )
 
         // The provider that takes over a dictation the active transcription provider cannot handle, as a
@@ -956,6 +956,12 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "dictate__input_languages_seeded",
             default = false,
         )
+        // Guard so the one-time seeding of the fork's preset custom mappings (Typeless, Muse, …)
+        // runs only once. See DictateLegacyMigrator.seedPresetMappingsIfNeeded.
+        val presetMappingsSeeded = boolean(
+                key = "dictate__preset_mappings_seeded",
+                default = false,
+            )
         // Guard so the one-time import from the legacy Dictate SharedPreferences runs only once.
         val legacyImported = boolean(
             key = "dictate__legacy_imported",
