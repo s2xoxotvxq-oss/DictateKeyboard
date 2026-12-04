@@ -234,7 +234,7 @@ object DictateLegacyMigrator {
     */
     suspend fun seedPresetMappingsIfNeeded() {
             val prefs by FlorisPreferenceStore
-            if (prefs.dictate.presetMappingsSeeded.get()) return
+            if (prefs.dictate.presetMappingsSeedVersion.get() >= PRESET_MAPPINGS_VERSION) return
                     val current = prefs.dictate.customMappings.get()
                         val known = current.items.map { it.from.lowercase() }.toSet()
                             val missing = PRESET_MAPPINGS.filter { it.from.lowercase() !in known }
@@ -242,6 +242,8 @@ object DictateLegacyMigrator {
                                         prefs.dictate.customMappings.set(DictateMappings(current.items + missing))
                                 }
                                     prefs.dictate.presetMappingsSeeded.set(true)
+        prefs.dictate.presetMappingsSeedVersion.set(PRESET_MAPPINGS_VERSION)
+    }
                 }
 
     /**
@@ -612,7 +614,9 @@ object DictateLegacyMigrator {
     }
 
     
-                    /** The fork's preset find-and-replace rules; see [seedPresetMappingsIfNeeded]. */
+                    /** Preset-list version; bump when [PRESET_MAPPINGS] grows so existing installs re-merge. */
+    private const val PRESET_MAPPINGS_VERSION = 2
+    /** The fork's preset find-and-replace rules; see [seedPresetMappingsIfNeeded]. */
                 
                 private val PRESET_MAPPINGS = listOf(
                     
@@ -623,6 +627,8 @@ object DictateLegacyMigrator {
                     DictateMappings.Mapping(from = "当点", to = "句点", wholeWord = false),
         DictateMappings.Mapping(from = "センスボイス", to = "SenseVoice", wholeWord = false),
                         DictateMappings.Mapping(from = "ニューズ", to = "Muse", wholeWord = false),
+        DictateMappings.Mapping(from = "色ろ", to = "色々", wholeWord = false),
+        DictateMappings.Mapping(from = "いろろ", to = "色々", wholeWord = false),
                     )
                 private const val LEGACY_DEFAULT_PUNCTUATION_ID = "default"
     private const val FRENCH_PUNCTUATION_ID = "french"
