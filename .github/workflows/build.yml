@@ -32,6 +32,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Diagnose keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dictate.p12"
+          md5sum "$RUNNER_TEMP/dictate.p12"
+          keytool -list -keystore "$RUNNER_TEMP/dictate.p12" -storepass "$KEYSTORE_PW" -storetype PKCS12
+
       - name: Build debug APK
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
