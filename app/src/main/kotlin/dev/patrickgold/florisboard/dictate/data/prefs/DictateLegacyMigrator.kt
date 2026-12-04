@@ -234,7 +234,7 @@ object DictateLegacyMigrator {
     */
     suspend fun seedPresetMappingsIfNeeded() {
             val prefs by FlorisPreferenceStore
-            if (prefs.dictate.presetMappingsSeeded.get() return
+            if (prefs.dictate.presetMappingsSeeded.get()) return
                     val current = prefs.dictate.customMappings.get()
                         val known = current.items.map { it.from.lowercase() }.toSet()
                             val missing = PRESET_MAPPINGS.filter { it.from.lowercase() !in known }
