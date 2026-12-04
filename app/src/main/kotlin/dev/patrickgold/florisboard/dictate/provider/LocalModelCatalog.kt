@@ -1055,6 +1055,25 @@ object LocalModelCatalog {
     }
 
     /**
+     * Fork customization #2: the only on-device models this fork offers — the ones that
+     * transcribe Japanese (SenseVoice Small and the multilingual Whispers). Everything else
+     * stays in [all], which remains the authority on what is installed and which recognizer
+     * to build; it simply stops being *offered* (see [visibleTopLevel] and [visibleMembers]).
+     * A model that is already installed stays visible regardless, for the same reason a
+     * superseded one does: hiding it would strand its files with no way to delete them.
+     */
+    private val OFFERED_IDS = setOf(
+        "sense-voice-small",
+        "whisper-tiny",
+        "whisper-base",
+        "whisper-small",
+    )
+
+    /** Offered to someone new, or already on this phone (and so still theirs to manage). */
+    private fun LocalModelSpec.isOfferedTo(installed: Set<String>): Boolean =
+        id in OFFERED_IDS || id in installed
+
+    /**
      * [topLevel] without the models a newer one has replaced — unless they are still on disk, because
      * a model somebody is using cannot be hidden from them: they would have no way left to switch away
      * from it or to get its bytes back.
@@ -1066,16 +1085,21 @@ object LocalModelCatalog {
     fun visibleTopLevel(installed: Set<String>): List<LocalModelEntry> = topLevel.filter { entry ->
         when (entry) {
             is LocalModelEntry.Single ->
-                entry.spec.supersededBy == null || entry.spec.id in installed
+                entry.spec.isOfferedTo(installed) &&
+                    (entry.spec.supersededBy == null || entry.spec.id in installed)
             // No family has a superseded member today; when one does, the family row stays and the
-            // variant is filtered inside its own dialog instead.
-            is LocalModelEntry.Family -> true
+            // variant is filtered inside its own dialog instead. Fork customization #2: the family
+            // row itself only stays while at least one variant is offered — Whisper keeps its
+            // three multilingual members; Kroko, with none, drops out unless one is installed.
+            is LocalModelEntry.Family -> entry.members.any { it.isOfferedTo(installed) }
         }
     }
 
     /** A family's variants, minus the retired ones nobody has installed. See [visibleTopLevel]. */
     fun visibleMembers(family: LocalModelEntry.Family, installed: Set<String>): List<LocalModelSpec> =
-        family.members.filter { it.supersededBy == null || it.id in installed }
+        family.members.filter {
+            it.isOfferedTo(installed) && (it.supersededBy == null || it.id in installed)
+        }
 
     /** Which recognizer [id] needs; unknown ids (a leftover pref) fall back to the Whisper shape. */
     fun kindOf(id: String): LocalModelKind = byId(id)?.kind ?: LocalModelKind.WHISPER
