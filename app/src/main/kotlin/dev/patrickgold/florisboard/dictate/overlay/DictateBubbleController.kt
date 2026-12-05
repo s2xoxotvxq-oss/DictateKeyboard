@@ -795,6 +795,199 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
         if (previewAdded) runCatching { windowManager.updateViewLayout(host, plp) }
     }
 
+        // --- Result card (a refused insert's text, customization #5) ---------------------------------
+
+            /**
+            * Shows the dictated text in a standing card when a floating-button insert was refused
+            * (customizations #4/#5). The #4 toast vanished before the text could be used, so the card
+            * stays until the user copies or closes it — or the state leaves the SHOW_TEXT error, which
+            * the next dictation does. Like the prompt menu it is tied to the screen and the per-app
+            * filter alone, not to the bubble being up: taking it away whenever the bubble hides would
+    * strand exactly the text it exists to save.
+            */
+    private fun manageResultCard(state: DictateController.UiState, surroundingsOk: Boolean) {
+                val error = state as? DictateController.UiState.Error
+                val show = surroundingsOk && error != null &&
+                    error.action == DictateController.ErrorAction.SHOW_TEXT &&
+                !error.detail.isNullOrBlank()
+if (!show) {
+    hideResultCard()
+    return
+}
+        showResultCard(error)
+            }
+
+    private fun showResultCard(error: DictateController.UiState.Error) {
+                    val text = error.detail ?: return
+                    val card = resultCardView ?: createResultCardView().also { resultCardView = it }
+                    val lp = resultCardParams ?: createResultCardParams().also { resultCardParams = it }
+        resultCardText = text
+        resultCardHeadline?.text = error.message
+        resultCardBody?.text = text
+        // Placed before it is added, so its first frame is already where it belongs (as the preview).
+        positionResultCard()
+        if (!resultCardAdded) {
+            runCatching {
+                service.noteOwnWindowChange()
+                windowManager.addView(card, lp)
+                resultCardAdded = true
+            }
+        }
+    }
+
+    private fun hideResultCard() {
+        val card = resultCardView
+        if (resultCardAdded && card != null) {
+            service.noteOwnWindowChange()
+            runCatching { windowManager.removeView(card) }
+        }
+        resultCardAdded = false
+    }
+
+    private fun createResultCardView(): LinearLayout {
+        val headline = TextView(context).apply {
+            setTextColor(color(R.color.dictate_overlay_icon))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val body = TextView(context).apply {
+            setTextColor(color(R.color.dictate_overlay_icon))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        }
+        // Only the text scrolls, inside the card, like the prompt menu's rows: past the cap the
+        // card keeps its shape and the oldest lines scroll up inside it.
+        val maxBodyHeight = (screenHeight() * RESULT_CARD_MAX_HEIGHT).toInt()
+        val scroll = object : ScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(
+                    widthMeasureSpec,
+                    View.MeasureSpec.makeMeasureSpec(maxBodyHeight, View.MeasureSpec.AT_MOST),
+                )
+            }
+        }.apply {
+            addView(
+                body,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        fun cardButton(labelRes: Int, bold: Boolean, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = context.getString(labelRes)
+                setTextColor(color(R.color.dictate_overlay_icon))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                if (bold) setTypeface(typeface, Typeface.BOLD)
+                val hz = dp(18)
+                val vt = dp(12)
+                setPadding(hz, vt, hz, vt)
+                setOnClickListener { onClick() }
+            }
+        val buttons = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            addView(cardButton(R.string.dictate__action_dismiss, bold = false) {
+                hideResultCard()
+                DictateController.clearError()
+            })
+            addView(cardButton(R.string.dictate__result_card_copy, bold = true) {
+                copyResultCardText()
+            })
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedRect(color(R.color.dictate_overlay_menu_surface), dpf(16f))
+            elevation = dpf(8f)
+            clipToOutline = true
+            val hz = dp(16)
+            val vt = dp(12)
+            setPadding(hz, vt, hz, vt)
+            resultCardHeadline = headline
+            resultCardBody = body
+            addView(
+                headline,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            addView(
+                scroll,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(6) },
+            )
+            addView(
+                buttons,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(4) },
+            )
+        }
+    }
+
+    private fun createResultCardParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        // Touchable, unlike the preview: the card's whole point is its two buttons. NOT_FOCUSABLE
+        // keeps the IME focus where it was, so the field the user pastes into next keeps its cursor.
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT,
+    ).apply { gravity = Gravity.TOP or Gravity.START }
+
+    /** Above the bubble against the same wall, like the preview; below it when there is no room. */
+    private fun positionResultCard() {
+        val lp = resultCardParams ?: return
+        val card = resultCardView ?: return
+        val maxW = (screenWidth() * RESULT_CARD_MAX_WIDTH).toInt()
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val w = card.measuredWidth
+        val h = card.measuredHeight
+        val blp = params
+        val bubble = rootView
+        val gap = sdp(8)
+        if (blp != null && bubble != null) {
+            val inset = skin?.visualInset ?: 0
+            val bubbleHeight = bubble.height.takeIf { it > 0 } ?: skin?.shapeHeight ?: 0
+            val left = leftX()
+            lp.x = if (sideIsRight) left + bubble.width - inset - w else left + inset
+            val above = blp.y - gap - h
+            lp.y = if (above >= 0) above else blp.y + bubbleHeight + gap
+        } else {
+            // No bubble window to anchor to (the state outlived it): park over the bottom end.
+            lp.x = screenWidth() - w - dp(EDGE_MARGIN_DP)
+            lp.y = screenHeight() - h - dp(96)
+        }
+        lp.x = lp.x.coerceIn(0, (screenWidth() - w).coerceAtLeast(0))
+        lp.y = lp.y.coerceIn(0, (screenHeight() - h).coerceAtLeast(0))
+        if (resultCardAdded) runCatching { windowManager.updateViewLayout(card, lp) }
+    }
+
+    /**
+     * The card's Copy button. It copies at tap time, not only on the failure route: the target app
+     * may have restored its own clipboard over the failure route's copy in the meantime (the
+     * paste-then-restore trick the insert itself uses), and a button that only *says* the text is
+     * copied would repeat the #4 notice's problem. Confirms with a short toast, then closes.
+     */
+    private fun copyResultCardText() {
+        val text = resultCardText
+        if (text.isNotBlank()) {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("Dictate", text)) }
+        }
+        Toast.makeText(context, R.string.dictate__result_card_copied, Toast.LENGTH_SHORT).show()
+        hideResultCard()
+        DictateController.clearError()
+    }
+
     // --- Undo button (shown beside the bubble right after a dictation, issue #133) ----------------
 
     private fun manageUndo(state: DictateController.UiState, shown: Boolean) {
