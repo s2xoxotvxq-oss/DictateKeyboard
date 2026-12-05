@@ -16,6 +16,8 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.Uri
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -148,6 +150,14 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
     private var previewHost: FrameLayout? = null
     private var previewParams: WindowManager.LayoutParams? = null
     private var previewAdded = false
+    /** The standing result card of a refused floating-button insert (customization #5). */
+    private var resultCardView: LinearLayout? = null
+    private var resultCardHeadline: TextView? = null
+    private var resultCardBody: TextView? = null
+    private var resultCardParams: WindowManager.LayoutParams? = null
+    private var resultCardAdded = false
+    /** The text the card's Copy button puts on the clipboard — the error's detail, kept verbatim. */
+    private var resultCardText: String = ""
 
     /**
      * Distance between the bubble's visible shape and the cancel/undo button beside it.
@@ -381,6 +391,7 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
                 }
                 manageUndo(state, show)
                 reportTerminalState(state, wasShown, dictateKeyboardShown)
+                manageResultCard(state, screenOn && appAllowed)
                 // Auto-dim only while idle and shown; restore (and stop the timer) otherwise.
                 val idleShown = state is DictateController.UiState.Idle && show
                 if (idleShown && !idleShownPrev) scheduleDim()
@@ -401,6 +412,7 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
         cancelDim()
         snapAnim?.cancel()
         hidePromptMenu()
+        hideResultCard()
         hide()
         skin?.destroy()
         service.stopMicForeground()
@@ -3120,6 +3132,9 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
         /** The live caption's widest, as a share of the screen (#453), and how many lines of the tail it shows. */
         private const val PREVIEW_MAX_WIDTH = 0.72f
         private const val PREVIEW_MAX_LINES = 3
+        /** The result card's widest, and the tallest its scrolling text may grow (customization #5). */
+        private const val RESULT_CARD_MAX_WIDTH = 0.85f
+        private const val RESULT_CARD_MAX_HEIGHT = 0.4f
 
         /** Aurora orb (#253): three blobs, started apart and orbiting at rates that never quite repeat. */
         private const val FULL_TURN = 6.2831855f
