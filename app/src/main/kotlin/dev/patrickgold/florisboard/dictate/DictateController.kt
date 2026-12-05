@@ -273,6 +273,12 @@ object DictateController {
          * balance is spent — the one out-of-quota case this app can actually resolve.
          */
         TOP_UP,
+
+        /**
+         * The text is safe on the clipboard and carried in the error's detail (customization #4):
+          * the notice stays until the user dismisses it instead of auto-clearing like [NONE].
+           */
+        SHOW_TEXT,
     }
 
     /**
@@ -2771,7 +2777,10 @@ object DictateController {
         if (committed || outputTarget != OutputTarget.OVERLAY || text.isEmpty()) return false
         copyToSystemClipboard(context, text)
         _state.value = UiState.Error(
-            message = context.getString(R.string.dictate__error_overlay_insert_clipboard),
+            message = context.getString(R.string.dictate__error_overlay_insert_copied_detail),
+            action = ErrorAction.SHOW_TEXT,
+            detail = text,
+            neutral = true,
         )
         return true
     }
