@@ -669,7 +669,7 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         // some OEMs like Samsung).
         val floatingButtonCopyToClipboard = boolean(
             key = "dictate__floating_button_copy_to_clipboard",
-            default = false,
+            default = true,
         )
         // Extra entries in the menu the hold opens (issue #408), below the prompts. All off by default:
         // for a Gboard + bubble user that menu is the only route to their prompts, so nothing joins it
