@@ -3020,7 +3020,190 @@ if (!show) {
         }
     }
 
-    // --- Aurora skin (design 5) ------------------------------------------------------------------
+    // --- Character skin (customization #6) -------------------------------------------------------
+
+/**
+ * The Pon-chan face button (design ver.1, customization #6): the B artwork as a circular face,
+  * with the state read from a ring around it and a glow behind it, in the Orb's geometry so every
+   * placement rule behaves as before. The face itself never changes — recording reddens the ring
+    * and drives the glow from the voice, transcribing and rewording breathe, and the success/error
+     * flashes recolour the ring — because the artwork already carries its mic badge, and swapping
+      * the picture out mid-dictation would lose the character.
+       */
+       private inner class CharacterSkin(context: Context) : BubbleSkin {
+           private val viewSize = sdp(64)
+           private val coreSize = sdp(48)
+
+           override val visualInset: Int = (viewSize - coreSize) / 2
+
+           private val glow = GlowView(context)
+           private val face = ImageView(context).apply {
+               setImageBitmap(loadFaceBitmap())
+               elevation = sdpf(6f)
+           }
+           private val ring = RingView(context)
+           private var breatheAnim: ValueAnimator? = null
+           private var smoothed = 0f
+
+           override val shapeWidth: Int get() = viewSize
+           override val shapeHeight: Int get() = viewSize
+
+           override val root: View = FrameLayout(context).apply {
+               addView(glow, FrameLayout.LayoutParams(viewSize, viewSize))
+               addView(face, FrameLayout.LayoutParams(coreSize, coreSize, Gravity.CENTER))
+               addView(ring, FrameLayout.LayoutParams(viewSize, viewSize))
+           }
+
+           override fun applyState(state: DictateController.UiState) {
+               stopBreathe()
+               when (state) {
+                   is DictateController.UiState.Recording -> {
+                       setRing(R.color.dictate_overlay_recording)
+                       glow.glowColor = color(R.color.dictate_overlay_recording)
+                       smoothed = 0f
+                       setGlow(0f) // the ticker drives it from the live amplitude
+                   }
+                   is DictateController.UiState.Transcribing -> {
+                       setRing(R.color.dictate_overlay_accent)
+                       startBreathe(R.color.dictate_overlay_accent)
+                   }
+                   is DictateController.UiState.Rewording -> {
+                       setRing(R.color.dictate_overlay_rewording)
+                       startBreathe(R.color.dictate_overlay_rewording)
+                   }
+                   else -> {
+                       setRing(R.color.dictate_overlay_accent)
+                       setGlow(0f)
+                   }
+               }
+           }
+
+           override fun showFlash(kind: FlashKind) {
+               stopBreathe()
+               setGlow(0f)
+               when (kind) {
+                   FlashKind.ERROR -> setRing(R.color.dictate_overlay_recording)
+                   FlashKind.SUCCESS -> setRing(R.color.dictate_overlay_success)
+               }
+           }
+
+           override fun onRecordingTick(level: Float, elapsedMs: Long) {
+               smoothed += (level - smoothed) * 0.35f
+               setGlow(smoothed)
+           }
+
+           override fun destroy() {
+               stopBreathe()
+           }
+
+           private fun setRing(colorRes: Int) {
+               ring.ringColor = color(colorRes)
+               ring.invalidate()
+           }
+
+           /** Drives the glow radius/alpha and a subtle face scale from a 0..1 level (as the Orb). */
+           private fun setGlow(level: Float) {
+               val l = level.coerceIn(0f, 1f)
+               glow.level = l
+               glow.invalidate()
+               val s = 1f + l * 0.06f
+               face.scaleX = s
+               face.scaleY = s
+           }
+
+           private fun startBreathe(colorRes: Int) {
+               glow.glowColor = color(colorRes)
+               breatheAnim?.cancel()
+               breatheAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                   duration = 1100
+                   repeatCount = ValueAnimator.INFINITE
+                   repeatMode = ValueAnimator.REVERSE
+                   addUpdateListener { setGlow(0.2f + 0.5f * (it.animatedValue as Float)) }
+                   start()
+               }
+           }
+
+           private fun stopBreathe() {
+               breatheAnim?.cancel()
+               breatheAnim = null
+           }
+
+           /**
+            * The B artwork as a round face bitmap: centre-cropped to a square, then drawn at
+             * [FACE_SCALE] inside a cream disc and clipped to the disc's circle. The scale is what
+              * keeps the artwork's bottom-right mic badge inside the circle — the badge's outer edge
+               * sits at about 0.56 of the half-width, and 0.56 × 0.85 ≈ 0.48 < 0.5 — while the hair at
+                * the square's corners is clipped by the circle, as the design intends. The disc behind
+                 * is the design cream, close to the artwork's own background, so the inset reads as a
+                  * thin cream rim rather than a frame.
+                   */
+                   private fun loadFaceBitmap(): Bitmap? {
+                       val raw = BitmapFactory.decodeResource(context.resources, R.drawable.dictate_bubble_face)
+                           ?: return null
+                       val side = minOf(raw.width, raw.height)
+                       val square = Bitmap.createBitmap(raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side)
+                       val out = Bitmap.createBitmap(FACE_BITMAP_PX, FACE_BITMAP_PX, Bitmap.Config.ARGB_8888)
+                       val canvas = Canvas(out)
+                       val centre = FACE_BITMAP_PX / 2f
+                       val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FACE_DISC_COLOR }
+                       canvas.drawCircle(centre, centre, centre, fill)
+                       val inset = FACE_BITMAP_PX * (1f - FACE_SCALE) / 2f
+                       val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                       canvas.save()
+                       canvas.clipPath(Path().apply { addCircle(centre, centre, centre, Path.Direction.CW) })
+                       canvas.drawBitmap(
+                           square,
+                           null,
+                           RectF(inset, inset, FACE_BITMAP_PX - inset, FACE_BITMAP_PX - inset),
+                           paint,
+                           )
+                       canvas.restore()
+                       return out
+                   }
+
+                   /** A thin ring hugging the face, recoloured per state; the face shows through inside it. */
+                   private inner class RingView(context: Context) : View(context) {
+                       var ringColor: Int = accentColor
+                       private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+                       override fun onDraw(canvas: Canvas) {
+                           val stroke = sdpf(2.5f)
+                           paint.strokeWidth = stroke
+                           paint.color = ringColor
+                           val r = coreSize / 2f + sdpf(2f)
+                           canvas.drawCircle(width / 2f, height / 2f, r - stroke / 2f, paint)
+                       }
+                   }
+
+                   /** The Orb's voice glow, kept so recording reads the same way behind the face. */
+                   private inner class GlowView(context: Context) : View(context) {
+                       var glowColor: Int = color(R.color.dictate_overlay_accent)
+                       var level: Float = 0f
+                       private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+                       override fun onDraw(canvas: Canvas) {
+                           if (level <= 0.01f || width == 0) return
+                           val cx = width / 2f
+                           val cy = height / 2f
+                           val coreRadiusPx = coreSize / 2f
+                           val glowR = coreRadiusPx + sdpf(2f) + level * sdpf(8f)
+                           if (glowR <= coreRadiusPx) return
+                           val inner = (coreRadiusPx / glowR).coerceIn(0f, 0.95f)
+                           val a = (50 + level * 150f).toInt().coerceIn(0, 255)
+                           val rgb = glowColor and 0x00FFFFFF
+                           val cIn = rgb or (a shl 24)
+                           paint.shader = RadialGradient(
+                               cx, cy, glowR,
+                               intArrayOf(cIn, cIn, rgb),
+                               floatArrayOf(0f, inner, 1f),
+                               Shader.TileMode.CLAMP,
+                               )
+                           canvas.drawCircle(cx, cy, glowR, paint)
+                       }
+                   }
+       }
+
+  // --- Aurora skin (design 5) ------------------------------------------------------------------
 
     /**
      * A thinking orb (#253): coloured light moving inside a sphere, in the visual language AI interfaces
