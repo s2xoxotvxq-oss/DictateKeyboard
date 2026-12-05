@@ -85,7 +85,6 @@ object BubbleVisibility {
         screenOn: Boolean,
         allowedInApp: Boolean,
     ): Boolean = enabled &&
-        ((focused && (keyboardShown || !keyboardRequired)) || pinsBubble(state)) &&
         !hiddenByOwnKeyboard &&
         !recognitionActive &&
         screenOn &&
