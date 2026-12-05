@@ -611,7 +611,7 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         // Fade + shrink the button to a small dot after a few seconds of inactivity; tap to restore.
         val floatingButtonAutoDim = boolean(
             key = "dictate__floating_button_auto_dim",
-            default = true,
+            default = false,
         )
         // Remember the button's position separately per app.
         val floatingButtonRememberPosition = boolean(
