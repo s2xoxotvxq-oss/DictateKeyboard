@@ -19,8 +19,11 @@ import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.RadialGradient
@@ -3328,6 +3331,10 @@ if (!show) {
         /** The result card's widest, and the tallest its scrolling text may grow (customization #5). */
         private const val RESULT_CARD_MAX_WIDTH = 0.85f
         private const val RESULT_CARD_MAX_HEIGHT = 0.4f
+        /** The character face bitmap's size, its scale inside the disc, and the disc colour (customization #6). */
+        private const val FACE_BITMAP_PX = 512
+        private const val FACE_SCALE = 0.85f
+        private const val FACE_DISC_COLOR = 0xFFFFFEF1.toInt()
 
         /** Aurora orb (#253): three blobs, started apart and orbiting at rates that never quite repeat. */
         private const val FULL_TURN = 6.2831855f
