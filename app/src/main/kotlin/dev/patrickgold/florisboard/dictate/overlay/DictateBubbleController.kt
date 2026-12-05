@@ -1904,6 +1904,7 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
                         !state.detail.isNullOrBlank() ->
                     state.message + "\n" + state.detail
                 else -> state.message
+                }
                     
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 // Not for a notice: a stop the user chose (#437) or no speech found is no failure, and the
