@@ -747,6 +747,18 @@ private fun RowScope.ErrorContent(state: DictateController.UiState.Error) {
             }
             DismissButton()
         }
+        DictateController.ErrorAction.SHOW_TEXT -> {
+                SnyggIconButton(
+                        elementName = FlorisImeUi.SmartbarActionKey.elementName,
+                    onClick = { DictateController.clearError() },
+                    modifier = Modifier.fillMaxHeight().aspectRatio(1f),
+            ) {
+                        SnyggIcon(
+                                imageVector = Icons.Default.Close,
+                            contentDescription = stringRes(R.string.dictate__action_dismiss),
+                )
+                }
+        }
         DictateController.ErrorAction.NONE -> {
             // Purely informational: auto-clear, but pause the timer while the detail popup is open.
             LaunchedEffect(state, detailOpen) {
