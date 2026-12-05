@@ -2102,16 +2102,16 @@ if (!show) {
             ) {
                 weStartedDictation = false
                 // When the recording was kept (#160), tell the user a tap re-sends it.
-                val msg = when {
-                    state.action == DictateController.ErrorAction.RESEND ->
+                val msg = if (state.action == DictateController.ErrorAction.RESEND) {
                     context.getString(R.string.dictate__floating_button_retry_hint, state.message)
-                    state.action == DictateController.ErrorAction.SHOW_TEXT &&
-                        !state.detail.isNullOrBlank() ->
-                    state.message + "\n" + state.detail
-                else -> state.message
+                } else {
+                    state.message
                 }
-                    
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                // Customization #5: SHOW_TEXT gets no toast — the standing result card
+                // (manageResultCard) carries the headline and the full text instead.
+                if (state.action != DictateController.ErrorAction.SHOW_TEXT) {
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
                 // Not for a notice: a stop the user chose (#437) or no speech found is no failure, and the
                 // keyboard shows both untinted as well.
                 if (!state.neutral) holdVisual(ERROR_HOLD_MS, FlashKind.ERROR)
