@@ -1421,14 +1421,9 @@ if (!show) {
     }
 
     private fun createView(): View {
-        val newSkin = when (currentDesign) {
-            DictateFloatingButtonDesign.RING -> RingSkin(context)
-            DictateFloatingButtonDesign.PILL -> PillSkin(context)
-            DictateFloatingButtonDesign.ORB -> OrbSkin(context)
-            DictateFloatingButtonDesign.CLOUD -> CloudSkin(context)
-            DictateFloatingButtonDesign.AURORA -> AuroraSkin(context)
-            DictateFloatingButtonDesign.LATTICE -> LatticeSkin(context)
-        }
+        // Customization #6: this build always wears the Pon-chan face, whatever the style setting
+        // says — the picker stays in settings but no longer changes the bubble (see CHANGES #6).
+        val newSkin = CharacterSkin(context)
         skin = newSkin
         // Before the first layout pass: a pill built for the right edge has to be mirrored already when it
         // is measured, or its first frame is the unmirrored one. Pushed straight at the skin rather than
