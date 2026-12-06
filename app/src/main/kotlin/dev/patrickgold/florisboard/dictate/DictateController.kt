@@ -2776,12 +2776,21 @@ object DictateController {
     private fun reportOverlayInsertFailure(context: Context, committed: Boolean, text: String): Boolean {
         if (committed || outputTarget != OutputTarget.OVERLAY || text.isEmpty()) return false
         copyToSystemClipboard(context, text)
-        _state.value = UiState.Error(
-            message = context.getString(R.string.dictate__error_overlay_insert_copied_detail),
-            action = ErrorAction.SHOW_TEXT,
-            detail = text,
-            neutral = true,
-        )
+        _state.value = if (prefs.dictate.floatingButtonResultCard.get()) {
+            UiState.Error(
+                message = context.getString(R.string.dictate__error_overlay_insert_copied_detail),
+                action = ErrorAction.SHOW_TEXT,
+                detail = text,
+                neutral = true,
+            )
+        } else {
+            // Result card off (customization #10): the text is still on the clipboard, but there is
+            // no standing card to paste it from — the plain error flash is all the feedback there is.
+            UiState.Error(
+                message = context.getString(R.string.dictate__error_overlay_insert_copied_detail),
+                neutral = true,
+            )
+        }
         return true
     }
 
