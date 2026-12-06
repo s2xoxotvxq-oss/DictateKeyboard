@@ -2106,8 +2106,6 @@
     <!-- Dictate in-Smartbar recording controls -->
     <string name="dictate__status_retrying" comment="Shown while a failed transcription is being retried. {attempt} is the attempt number.">Retrying… ({attempt})</string>
     <string name="dictate__action_cancel" comment="Content description for the button that discards the current recording">Cancel recording</string>
-    <string name="dictate__panel_new_line" comment="Label of the new-line button on the recording panel; shown disabled until the feature is wired (customization #6, stage 2)">New line</string>
-    <string name="dictate__panel_cancel" comment="Short label of the cancel button on the recording panel (customization #6, stage 2)">Cancel</string>
     <string name="dictate__action_pause" comment="Content description for the button that pauses the recording">Pause recording</string>
     <string name="dictate__action_next_segment" comment="Content description for the long-form button that finishes the current segment and keeps recording">Next segment</string>
     <string name="dictate__action_resume" comment="Content description for the button that resumes the recording">Resume recording</string>
