@@ -1323,6 +1323,15 @@
     <string name="dictate__home_today_title">今日の声でできたこと</string>
     <string name="dictate__home_recent_title">最近の文字起こし</string>
     <string name="dictate__home_recent_empty">まだ文字起こしがありません</string>
+    <string name="dictate__settings_provider_title">プロバイダー</string>
+    <string name="dictate__settings_language_title">言語</string>
+    <string name="dictate__settings_dictionary_title">辞書</string>
+    <string name="dictate__settings_dictionary_summary">{count}語登録</string>
+    <string name="dictate__settings_floating_show_title">ボタンを表示</string>
+    <string name="dictate__settings_icon_title">アイコン画像</string>
+    <string name="dictate__settings_icon_summary">ポンちゃん（固定）</string>
+    <string name="dictate__settings_keep_copy_title">コピーも残す</string>
+    <string name="dictate__settings_keep_copy_summary">入れなかった時に、その場で貼れるようにします</string>
     <string name="dictate__action_pause">録音を一時停止</string>
     <string name="dictate__action_next_segment">次のセグメント</string>
     <string name="dictate__action_resume">録音を再開</string>
