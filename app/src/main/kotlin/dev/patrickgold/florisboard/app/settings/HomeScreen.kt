@@ -83,10 +83,12 @@ import org.florisboard.lib.compose.FlorisWarningCard
 import org.florisboard.lib.compose.stringRes
 
 @Composable
-fun HomeScreen() = FlorisScreen {
-    title = stringRes(R.string.settings__home__title)
+fun SettingsRootScreen() = FlorisScreen {
+    title = stringRes(R.string.settings__title)
     navigationIconVisible = false
     previewFieldVisible = true
+
+    bottomBar { DictateBottomBar(DictateTab.SETTINGS) }
 
     val navController = LocalNavController.current
     val context = LocalContext.current
