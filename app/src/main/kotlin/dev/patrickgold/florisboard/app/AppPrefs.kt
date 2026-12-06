@@ -863,6 +863,14 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         val statsStreakBest = int(key = "dictate__stats_streak_best", default = 0)
         // Compact rolling per-day word counts for the 7-day chart: "epochDay:words;epochDay:words;…".
         val statsDaily = string(key = "dictate__stats_daily", default = "")
+        // Per-day character / spoken-second totals in the same compact rolling format
+        // ("epochDay:value;…"), kept for the home screen's "today" card (customization #8). Words alone
+        // cannot stand in for characters in Japanese, so these are recorded separately.
+        val statsDailyChars = string(key = "dictate__stats_daily_chars", default = "")
+        val statsDailySecs = string(key = "dictate__stats_daily_secs", default = "")
+        // Set once the home screen has imported today's history totals into the two stores above, so
+        // the one-time import never runs (or double-counts) again.
+        val statsDailySeeded = boolean(key = "dictate__stats_daily_seeded", default = false)
         // One-time milestone celebrations (issue #142). Only saved-time and dictation-count milestones,
         // shown once each in the app (never on the keyboard). Toggle lives on the stats screen.
         val statsMilestonesEnabled = boolean(key = "dictate__stats_milestones_enabled", default = true)
