@@ -25,6 +25,9 @@
          itself to a microphone foreground service while recording so background mic capture is allowed -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <!-- Customization #7: the keep-alive foreground service that keeps this app's process (and with
+         it the floating button's accessibility service) alive after the app is swiped away. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <!-- On-device model downloads that keep running in the background (issue #207). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
 
@@ -102,6 +105,18 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config"/>
+        </service>
+
+                <!-- Customization #7: keep-alive foreground service. Holds this app's process open so the
+             floating button's accessibility service above is not killed with it when the app is
+             swiped away from recents. Not exported: only started internally. -->
+        <service
+            android:name="dev.patrickgold.florisboard.dictate.overlay.BubbleKeepAliveService"
+            android:foregroundServiceType="specialUse"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the floating dictation button available after the app is swiped away"/>
         </service>
 
         <!-- Spellchecker service -->
