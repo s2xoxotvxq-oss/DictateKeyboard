@@ -82,9 +82,16 @@ import org.florisboard.lib.compose.FlorisIconButton
 import org.florisboard.lib.compose.FlorisWarningCard
 import org.florisboard.lib.compose.stringRes
 
+/**
+ * The full settings list (customization #10): this was the settings top until #10 gave the
+ * Settings tab a small hub of its own (see [SettingsRootScreen]). It moved here almost unchanged —
+ * IME warning cards, the stats summary card, the Dictate row with its transcribe-a-file shortcut,
+ * the search action and all fourteen list rows — behind the hub's "Other" row, so nothing that
+ * used to be reachable from the top is lost.
+ */
 @Composable
-fun SettingsRootScreen() = FlorisScreen {
-    title = stringRes(R.string.settings__title)
+fun SettingsAllScreen() = FlorisScreen {
+    title = stringRes(R.string.settings__other__title)
     navigationIconVisible = false
     previewFieldVisible = true
 
