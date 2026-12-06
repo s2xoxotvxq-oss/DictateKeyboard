@@ -146,6 +146,10 @@ class DictateAccessibilityService : AccessibilityService() {
         refreshScreenState()
         bubble = DictateBubbleController(this).also { it.start() }
         updateEditableFocus()
+        // Customization #7: hold this process open with a keep-alive foreground service, so swiping
+        // the app away does not take this service (and the floating button) down with it. A failed
+        // start is swallowed inside start(): the button still works for this session either way.
+        BubbleKeepAliveService.start(this)
     }
 
     /**
@@ -165,6 +169,9 @@ class DictateAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(focusUpdateRunnable)
+        // Customization #7: the keep-alive service protects this service only; when this service
+        // goes away for good, the keep-alive must not outlive it.
+        BubbleKeepAliveService.stop(this)
         clearInstance()
         super.onDestroy()
     }
