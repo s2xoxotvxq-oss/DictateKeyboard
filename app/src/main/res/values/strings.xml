@@ -2112,6 +2112,16 @@
     <string name="dictate__home_today_title" comment="Title of the home screen card with today's characters, time spoken and day streak">What your voice made today</string>
     <string name="dictate__home_recent_title" comment="Heading of the home screen list of the most recent transcriptions">Recent transcriptions</string>
     <string name="dictate__home_recent_empty" comment="Shown on the home screen when there are no transcriptions yet">No transcriptions yet</string>
+    <!-- Settings top screen (customization #10) -->
+    <string name="dictate__settings_provider_title" comment="Title of the provider row on the settings top screen">Provider</string>
+    <string name="dictate__settings_language_title" comment="Title of the language row on the settings top screen">Language</string>
+    <string name="dictate__settings_dictionary_title" comment="Title of the dictionary (custom words) row on the settings top screen">Dictionary</string>
+    <string name="dictate__settings_dictionary_summary" comment="Summary of the dictionary row on the settings top screen. {count} is the number of registered custom words">{count} words registered</string>
+    <string name="dictate__settings_floating_show_title" comment="Title of the floating-button visibility switch on the settings top screen">Show button</string>
+    <string name="dictate__settings_icon_title" comment="Title of the floating-button icon row on the settings top screen (display only)">Icon image</string>
+    <string name="dictate__settings_icon_summary" comment="Summary of the icon row on the settings top screen: the icon is Pon-chan and cannot be changed">Pon-chan (fixed)</string>
+    <string name="dictate__settings_keep_copy_title" comment="Title of the result-card switch on the settings top screen">Keep a copy</string>
+    <string name="dictate__settings_keep_copy_summary" comment="Summary of the result-card switch on the settings top screen">So you can paste it on the spot when it couldn\'t be inserted</string>
     <string name="dictate__action_pause" comment="Content description for the button that pauses the recording">Pause recording</string>
     <string name="dictate__action_next_segment" comment="Content description for the long-form button that finishes the current segment and keeps recording">Next segment</string>
     <string name="dictate__action_resume" comment="Content description for the button that resumes the recording">Resume recording</string>
