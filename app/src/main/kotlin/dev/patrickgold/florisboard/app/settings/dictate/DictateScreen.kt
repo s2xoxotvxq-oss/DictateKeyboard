@@ -11,9 +11,12 @@
 package dev.patrickgold.florisboard.app.settings.dictate
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.GraphicEq
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import java.text.DecimalFormat
@@ -70,11 +74,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -99,8 +105,10 @@ import dev.patrickgold.florisboard.dictate.audio.SmartTurnModel
 import dev.patrickgold.florisboard.dictate.provider.LocalModelCatalog
 import dev.patrickgold.florisboard.dictate.provider.LocalModelDownloads
 import dev.patrickgold.florisboard.dictate.data.prompts.DictatePromptDefaults
+import dev.patrickgold.florisboard.dictate.data.history.DictateHistoryStore
 import dev.patrickgold.florisboard.dictate.provider.ProviderAccounts
 import dev.patrickgold.florisboard.dictate.provider.ProviderRegistry
+import dev.patrickgold.florisboard.dictate.ui.formatHistorySize
 import dev.patrickgold.florisboard.lib.compose.FlorisScreen
 import org.florisboard.lib.compose.florisDialogScroll
 import org.florisboard.lib.compose.stringRes
@@ -111,7 +119,10 @@ import dev.patrickgold.jetpref.datastore.ui.Preference
 import dev.patrickgold.jetpref.datastore.ui.SwitchPreference
 import dev.patrickgold.jetpref.datastore.ui.ListPreference
 import dev.patrickgold.jetpref.datastore.ui.listPrefEntries
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun DictateScreen() = FlorisScreen {
@@ -152,6 +163,72 @@ fun DictateScreen() = FlorisScreen {
             summary = stringRes(R.string.dictate__history_menu_summary),
             onClick = { navController.navigate(Routes.Settings.DictateHistory) },
         )
+
+        // History capture settings (customization #9): these sat on top of the history list itself
+        // until #9, pushing the entries down on the screen whose job is finding them again. They are
+        // settings, so they live here now, directly under the row that opens the list. The retained-
+        // audio size is read once per composition (it only changes by dictating, which happens
+        // elsewhere), not collected as a live flow.
+        val historyContext = LocalContext.current
+        val historyScope = rememberCoroutineScope()
+        val historyMaxEntries by prefs.dictate.historyMaxEntries.collectAsState()
+        val historyMaxAgeDays by prefs.dictate.historyMaxAgeDays.collectAsState()
+        val historyAudioBudgetMb by prefs.dictate.historyAudioBudgetMb.collectAsState()
+        var showHistoryLimits by remember { mutableStateOf(false) }
+        val historyAudioBytes by produceState(initialValue = 0L) {
+            value = withContext(Dispatchers.IO) {
+                DictateHistoryStore.flow(historyContext).first().sumOf { it.audioBytes }
+            }
+        }
+        SwitchPreference(
+            prefs.dictate.historyEnabled,
+            icon = Icons.Default.History,
+            modifier = Modifier.settingsSearchAnchor("dictate__history_enable_title"),
+            title = stringRes(R.string.dictate__history_enable_title),
+            summary = stringRes(R.string.dictate__history_enable_summary),
+        )
+        SwitchPreference(
+            prefs.dictate.historyAudioRetention,
+            icon = Icons.Default.AudioFile,
+            modifier = Modifier.settingsSearchAnchor("dictate__history_audio_title"),
+            title = stringRes(R.string.dictate__history_audio_title),
+            summary = stringRes(R.string.dictate__history_audio_summary),
+            enabledIf = { prefs.dictate.historyEnabled isEqualTo true },
+        )
+        Preference(
+            icon = Icons.Default.Dns,
+            modifier = Modifier.settingsSearchAnchor("dictate__history_retention_title"),
+            title = stringRes(R.string.dictate__history_retention_title),
+            summary = "$historyMaxEntries · ${historyAgeLabel(historyMaxAgeDays)} · $historyAudioBudgetMb MB",
+            onClick = { showHistoryLimits = true },
+        )
+        if (historyAudioBytes > 0L) {
+            Text(
+                modifier = Modifier.padding(start = 72.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                text = stringRes(
+                    R.string.dictate__history_disk_usage,
+                    "size" to (formatHistorySize(historyAudioBytes) ?: "0 KB"),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (showHistoryLimits) {
+            HistoryRetentionDialog(
+                entries = historyMaxEntries,
+                ageDays = historyMaxAgeDays,
+                budgetMb = historyAudioBudgetMb,
+                onSave = { e, a, b ->
+                    historyScope.launch {
+                        prefs.dictate.historyMaxEntries.set(e)
+                        prefs.dictate.historyMaxAgeDays.set(a)
+                        prefs.dictate.historyAudioBudgetMb.set(b)
+                    }
+                    showHistoryLimits = false
+                },
+                onDismiss = { showHistoryLimits = false },
+            )
+        }
 
         // "Transcribe a file" (issue #301): the same screen a share lands on, reached from inside.
         // Deliberately the system picker rather than a browser of our own — SAF is better at it than
@@ -269,6 +346,84 @@ fun DictateScreen() = FlorisScreen {
             onClick = { navController.navigate(Routes.Settings.DictateWear) },
         )
     }
+}
+
+@Composable
+private fun historyAgeLabel(days: Int): String =
+    if (days <= 0) stringRes(R.string.dictate__history_age_never)
+    else stringRes(R.string.dictate__history_age_days, "days" to days.toString())
+
+/**
+ * The history storage-limits dialog (maximum entries / age / audio budget, free numeric input).
+ * Moved here from the history screen together with the capture toggles in customization #9.
+ */
+@Composable
+private fun HistoryRetentionDialog(
+    entries: Int,
+    ageDays: Int,
+    budgetMb: Int,
+    onSave: (Int, Int, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var e by remember { mutableStateOf(entries.toString()) }
+    var a by remember { mutableStateOf(ageDays.toString()) }
+    var b by remember { mutableStateOf(budgetMb.toString()) }
+    // Reuse the translated "{days} days" string to get the localized bare day-unit word for the label.
+    val dayUnit = stringRes(R.string.dictate__history_age_days, "days" to "").trim()
+
+    JetPrefAlertDialog(
+        scrollModifier = florisDialogScroll(),
+        title = stringRes(R.string.dictate__history_retention_title),
+        confirmLabel = stringRes(android.R.string.ok),
+        onConfirm = {
+            onSave(
+                e.toIntOrNull()?.coerceIn(1, 100_000) ?: entries,
+                a.toIntOrNull()?.coerceIn(0, 100_000) ?: ageDays,
+                b.toIntOrNull()?.coerceIn(0, 1_000_000) ?: budgetMb,
+            )
+        },
+        dismissLabel = stringRes(android.R.string.cancel),
+        onDismiss = onDismiss,
+    ) {
+        Column {
+            HistoryNumberField(
+                label = stringRes(R.string.dictate__history_max_entries_title),
+                value = e,
+                onChange = { e = it },
+            )
+            Spacer(Modifier.height(8.dp))
+            HistoryNumberField(
+                label = "${stringRes(R.string.dictate__history_max_age_title)} ($dayUnit)",
+                value = a,
+                onChange = { a = it },
+                supporting = "0 = ${stringRes(R.string.dictate__history_age_never)}",
+            )
+            Spacer(Modifier.height(8.dp))
+            HistoryNumberField(
+                label = "${stringRes(R.string.dictate__history_audio_budget_title)} (MB)",
+                value = b,
+                onChange = { b = it },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryNumberField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    supporting: String? = null,
+) {
+    OutlinedTextField(
+        modifier = Modifier.fillMaxWidth(),
+        value = value,
+        onValueChange = { onChange(it.filter { c -> c.isDigit() }.take(7)) },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        supportingText = supporting?.let { s -> { Text(s) } },
+    )
 }
 
 /**
