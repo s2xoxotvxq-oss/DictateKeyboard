@@ -14,12 +14,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.media.MediaPlayer
 import android.net.Uri
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,13 +40,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.FileDownload
@@ -54,19 +55,17 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,15 +73,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,6 +91,7 @@ import androidx.compose.runtime.collectAsState as collectFlowAsState
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.app.settings.DictateBottomBar
+import dev.patrickgold.florisboard.app.settings.DictateHomeCharacterDrawable
 import dev.patrickgold.florisboard.app.settings.DictateTab
 import dev.patrickgold.florisboard.dictate.DictateController
 import dev.patrickgold.florisboard.dictate.data.history.DictateHistoryEntry
@@ -102,19 +104,28 @@ import dev.patrickgold.florisboard.lib.compose.SwitchRow
 import dev.patrickgold.jetpref.datastore.model.collectAsState
 import dev.patrickgold.jetpref.material.ui.JetPrefAlertDialog
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.florisboard.lib.compose.FlorisIconButton
 import org.florisboard.lib.compose.florisDialogScroll
 import org.florisboard.lib.compose.stringRes
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
- * Transcription history / activity log (issue #140): a browsable, searchable list of recent dictations
- * (including failed ones whose audio can be recovered). Each row shares/copies/deletes; tapping it opens
- * a detail dialog with the full transcript, playback, audio export, share and pin. Pinned entries float
- * to the top, are marked, and survive pruning. Two opt-ins plus a single "storage limits" dialog with
- * free numeric input sit at the top; toolbar actions search and clear.
+ * Transcription history (issue #140), redesigned in customization #9 after design ver.1: the screen's
+ * two jobs are picking a dictation back up and holding the audio for a later re-transcription, so the
+ * list is the whole screen — a heading with the character's face, an always-visible search field, and
+ * entries grouped by day (today / yesterday / date) on the home screen's fixed cream palette. Each row
+ * shows the time, the first two lines, the character count and recording length, and an always-visible
+ * copy button; tapping a row opens the detail dialog with the full text on a cream card, "Copy" as the
+ * main action, playback when audio was kept, and delete at the bottom in red. Re-insert and
+ * re-transcribe are not wired here (they output into the keyboard, see the in-keyboard panel).
+ *
+ * The capture settings (keep history / keep audio / storage limits / retained-audio size) moved to the
+ * Dictate settings screen in customization #9 — they are settings, not list content. Folder export and
+ * clear-all stay in this screen's app bar, as before.
  *
  * The in-keyboard history panel ([dev.patrickgold.florisboard.dictate.ui.DictateHistoryLayout]) is the
  * fast insert/re-transcribe surface; this screen is the full management view.
@@ -133,14 +144,9 @@ fun DictateHistoryScreen() = FlorisScreen {
 
     val historyEnabled by prefs.dictate.historyEnabled.collectAsState()
     val audioRetention by prefs.dictate.historyAudioRetention.collectAsState()
-    val maxEntries by prefs.dictate.historyMaxEntries.collectAsState()
-    val maxAgeDays by prefs.dictate.historyMaxAgeDays.collectAsState()
-    val audioBudgetMb by prefs.dictate.historyAudioBudgetMb.collectAsState()
     val entries by remember { DictateHistoryStore.flow(context) }.collectFlowAsState(initial = emptyList())
 
     var confirmClear by remember { mutableStateOf(false) }
-    var showLimits by remember { mutableStateOf(false) }
-    var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
 
     // --- Folder export (issue #379) -------------------------------------------------------------
@@ -197,43 +203,34 @@ fun DictateHistoryScreen() = FlorisScreen {
         }
     }
 
-    // When searching, the app-bar title is replaced by a full-width search field (so it takes no extra
-    // vertical space in the content below).
-    titleContent = if (searching) {
-        {
-            val focus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { focus.requestFocus() }
-            TextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                singleLine = true,
-                placeholder = { Text(stringRes(R.string.dictate__history_search)) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
+    // The heading carries the character's small face next to the title (design ver.1). The app bar
+    // itself keeps the app theme, exactly like the home screen's bar.
+    titleContent = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(DictateHomeCharacterDrawable),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringRes(R.string.dictate__history_title),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-    } else null
+    }
 
     actions {
         FlorisIconButton(
-            onClick = { searching = !searching; if (!searching) query = "" },
-            icon = if (searching) Icons.Default.Close else Icons.Default.Search,
+            // Not greyed out when history is off — a dead icon explains nothing (see issue #297).
+            // It opens and offers to switch history on, which is the thing the user would go looking for.
+            onClick = { if (historyEnabled) showExport = true else showHistoryOffNotice = true },
+            icon = Icons.Default.DriveFolderUpload,
         )
-        // Stands down while searching: the search field takes the whole title, and a third icon beside it
-        // leaves too little of it to type in.
-        if (!searching) {
-            FlorisIconButton(
-                // Not greyed out when history is off — a dead icon explains nothing (see issue #297).
-                // It opens and offers to switch history on, which is the thing the user would go looking for.
-                onClick = { if (historyEnabled) showExport = true else showHistoryOffNotice = true },
-                icon = Icons.Default.DriveFolderUpload,
-            )
-        }
         FlorisIconButton(
             onClick = { if (entries.isNotEmpty()) confirmClear = true },
             icon = Icons.Default.DeleteSweep,
@@ -241,73 +238,129 @@ fun DictateHistoryScreen() = FlorisScreen {
     }
 
     content {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Two opt-ins: capture at all, and additionally keep the source audio.
-            HistoryToggleRow(
-                title = stringRes(R.string.dictate__history_enable_title),
-                summary = stringRes(R.string.dictate__history_enable_summary),
-                checked = historyEnabled,
-                onToggle = { scope.launch { prefs.dictate.historyEnabled.set(it) } },
-            )
-            HistoryToggleRow(
-                title = stringRes(R.string.dictate__history_audio_title),
-                summary = stringRes(R.string.dictate__history_audio_summary),
-                checked = audioRetention,
-                enabled = historyEnabled,
-                onToggle = { scope.launch { prefs.dictate.historyAudioRetention.set(it) } },
-            )
-            // All retention caps behind one row → a dialog with free numeric input.
-            OptionRow(
-                title = stringRes(R.string.dictate__history_retention_title),
-                value = "$maxEntries · ${ageLabel(maxAgeDays)} · $audioBudgetMb MB",
-                enabled = historyEnabled,
-                onClick = { showLimits = true },
-            )
-            HorizontalDivider()
+        val surface = colorResource(R.color.dictate_home_surface)
+        val primary = colorResource(R.color.dictate_home_primary)
+        val accent = colorResource(R.color.dictate_home_accent)
+        val textColor = colorResource(R.color.dictate_home_text)
 
-            val totalAudio = entries.sumOf { it.audioBytes }
-            if (totalAudio > 0L) {
-                Text(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    text = stringRes(
-                        R.string.dictate__history_disk_usage,
-                        "size" to (formatHistorySize(totalAudio) ?: "0 KB"),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(surface),
+        ) {
+            // Always-visible search field (design ver.1: "言葉で探す"). It filters the raw transcript
+            // as well, like the old app-bar search did.
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                singleLine = true,
+                placeholder = { Text(stringRes(R.string.dictate__history_search_hint)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = null)
+                        }
+                    }
+                } else {
+                    null
+                },
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = textColor,
+                    unfocusedTextColor = textColor,
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    cursorColor = primary,
+                    focusedBorderColor = primary,
+                    unfocusedBorderColor = accent,
+                    focusedLeadingIconColor = primary,
+                    unfocusedLeadingIconColor = textColor.copy(alpha = 0.6f),
+                    focusedTrailingIconColor = textColor.copy(alpha = 0.6f),
+                    unfocusedTrailingIconColor = textColor.copy(alpha = 0.6f),
+                    focusedPlaceholderColor = textColor.copy(alpha = 0.6f),
+                    unfocusedPlaceholderColor = textColor.copy(alpha = 0.6f),
+                ),
+            )
 
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = stringRes(R.string.dictate__history_empty),
+                        // While history is off the empty list is a settings state, not "nothing yet":
+                        // say where the switch lives instead of leaving a bare, unexplained blank.
+                        text = if (!historyEnabled && entries.isEmpty()) {
+                            stringRes(R.string.dictate__history_off_hint)
+                        } else {
+                            stringRes(R.string.dictate__history_empty)
+                        },
                         modifier = Modifier.padding(horizontal = 32.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = textColor.copy(alpha = 0.7f),
                     )
                 }
             } else {
+                // Day groups (today / yesterday / date). The store's order is pinned-first, so re-sort
+                // by creation time before grouping — a pinned old entry must not land in "today".
+                // Pinned entries stay in their day group and keep their pin mark on the row.
+                val zone = remember { ZoneId.systemDefault() }
+                val groups = remember(filtered, zone) {
+                    val today = LocalDate.now(zone)
+                    val yesterday = today.minusDays(1)
+                    filtered
+                        .sortedByDescending { it.createdAt }
+                        .groupBy { Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }
+                        .entries
+                        .sortedByDescending { it.key }
+                        .map { (date, dayEntries) ->
+                            HistoryGroup(
+                                label = when (date) {
+                                    today -> HistoryGroupLabel.Today
+                                    yesterday -> HistoryGroupLabel.Yesterday
+                                    else -> HistoryGroupLabel.Date(date)
+                                },
+                                key = date.toString(),
+                                entries = dayEntries,
+                            )
+                        }
+                }
                 val listState = rememberLazyListState()
-                val barColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .historyScrollbar(listState, barColor),
+                        .historyScrollbar(listState, textColor.copy(alpha = 0.3f)),
                     state = listState,
+                    contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
-                    items(filtered, key = { it.id }) { entry ->
-                        Column(modifier = Modifier.animateItem()) {
-                            HistoryRow(
-                                entry = entry,
-                                onOpen = { detailEntryId = entry.id },
-                                onShare = { shareText(context, entry.text) },
-                                onCopy = {
-                                    copyToClipboard(context, entry.text)
-                                    Toast.makeText(context, R.string.dictate__history_copied, Toast.LENGTH_SHORT).show()
-                                },
-                                onDelete = { scope.launch { DictateHistoryStore.delete(context, entry) } },
-                            )
-                            HorizontalDivider()
+                    for (group in groups) {
+                        item(key = "group-${group.key}") {
+                            HistoryGroupHeader(label = group.label, color = textColor)
+                        }
+                        items(group.entries, key = { it.id }) { entry ->
+                            Card(
+                                modifier = Modifier
+                                    .animateItem()
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = Color.White,
+                                    contentColor = textColor,
+                                ),
+                            ) {
+                                HistoryRow(
+                                    entry = entry,
+                                    primary = primary,
+                                    textColor = textColor,
+                                    onOpen = { detailEntryId = entry.id },
+                                    onCopy = {
+                                        copyToClipboard(context, entry.text)
+                                        Toast.makeText(
+                                            context, R.string.dictate__history_copied, Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -320,27 +373,15 @@ fun DictateHistoryScreen() = FlorisScreen {
         detailEntry?.let { entry ->
             DetailDialog(
                 entry = entry,
+                onCopy = {
+                    copyToClipboard(context, entry.text)
+                    Toast.makeText(context, R.string.dictate__history_copied, Toast.LENGTH_SHORT).show()
+                },
                 onShare = { shareText(context, entry.text) },
                 onExport = { DictateController.exportHistoryAudio(context, entry) },
                 onTogglePin = { scope.launch { DictateHistoryStore.setPinned(context, entry.id, !entry.pinned) } },
+                onDelete = { scope.launch { DictateHistoryStore.delete(context, entry) } },
                 onDismiss = { detailEntryId = null },
-            )
-        }
-
-        if (showLimits) {
-            RetentionDialog(
-                entries = maxEntries,
-                ageDays = maxAgeDays,
-                budgetMb = audioBudgetMb,
-                onSave = { e, a, b ->
-                    scope.launch {
-                        prefs.dictate.historyMaxEntries.set(e)
-                        prefs.dictate.historyMaxAgeDays.set(a)
-                        prefs.dictate.historyAudioBudgetMb.set(b)
-                    }
-                    showLimits = false
-                },
-                onDismiss = { showLimits = false },
             )
         }
 
@@ -433,27 +474,334 @@ fun DictateHistoryScreen() = FlorisScreen {
     }
 }
 
-@Composable
-private fun ageLabel(days: Int): String =
-    if (days <= 0) stringRes(R.string.dictate__history_age_never)
-    else stringRes(R.string.dictate__history_age_days, "days" to days.toString())
+/** One day bucket of the history list: today, yesterday, or a concrete date (customization #9). */
+private sealed interface HistoryGroupLabel {
+    data object Today : HistoryGroupLabel
+    data object Yesterday : HistoryGroupLabel
+    data class Date(val date: LocalDate) : HistoryGroupLabel
+}
+
+private class HistoryGroup(
+    val label: HistoryGroupLabel,
+    val key: String,
+    val entries: List<DictateHistoryEntry>,
+)
 
 @Composable
-private fun HistoryToggleRow(
-    title: String,
-    summary: String,
-    checked: Boolean,
-    enabled: Boolean = true,
-    onToggle: (Boolean) -> Unit,
-) {
-    SwitchRow(
-        title = title,
-        summary = summary,
-        checked = checked,
-        onCheckedChange = onToggle,
-        enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+private fun HistoryGroupHeader(label: HistoryGroupLabel, color: Color) {
+    val context = LocalContext.current
+    val text = when (label) {
+        HistoryGroupLabel.Today -> stringRes(R.string.dictate__history_today)
+        HistoryGroupLabel.Yesterday -> stringRes(R.string.dictate__history_yesterday)
+        is HistoryGroupLabel.Date -> DateUtils.formatDateTime(
+            context,
+            label.date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR,
+        )
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
     )
+}
+
+@Composable
+private fun HistoryRow(
+    entry: DictateHistoryEntry,
+    primary: Color,
+    textColor: Color,
+    onOpen: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen() }
+            .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (entry.pinned) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = stringRes(R.string.emoji__history__pinned),
+                        modifier = Modifier.size(12.dp).padding(end = 2.dp),
+                        tint = primary,
+                    )
+                }
+                Text(
+                    text = DateUtils.formatDateTime(
+                        context, entry.createdAt, DateUtils.FORMAT_SHOW_TIME,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = primary,
+                )
+            }
+            Text(
+                // A failed entry's text is the failure placeholder; it stays readable in the normal
+                // text colour here (the placeholder wording itself says it failed) instead of the old
+                // red-only treatment. Its character count is the placeholder's, so the stats line
+                // below omits it — only the recording length is real.
+                text = entry.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = textColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val stats = historyRowStats(entry)
+            if (stats.isNotEmpty()) {
+                Text(
+                    text = stats,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = textColor.copy(alpha = 0.7f),
+                )
+            }
+        }
+        // The one always-visible row action (design ver.1): copy. Share and delete live in the detail
+        // dialog now. Disabled for a failed entry (no committed text yet) until it is re-transcribed.
+        IconButton(onClick = onCopy, enabled = !entry.failed, modifier = Modifier.size(44.dp)) {
+            Icon(
+                imageVector = Icons.Default.ContentCopy,
+                contentDescription = stringRes(R.string.dictate__history_copy),
+                modifier = Modifier.size(24.dp),
+                tint = primary,
+            )
+        }
+    }
+}
+
+/** "1,234 characters · 0:14" for a list row — the character count is omitted for failed entries. */
+@Composable
+private fun historyRowStats(entry: DictateHistoryEntry): String {
+    val parts = ArrayList<String>(2)
+    if (!entry.failed) {
+        parts.add(
+            stringRes(
+                R.string.dictate__history_chars,
+                "count" to "%,d".format(entry.text.length),
+            )
+        )
+    }
+    formatHistoryDuration(entry.durationSecs)?.let { parts.add(it) }
+    return parts.joinToString(" · ")
+}
+
+@Composable
+private fun DetailDialog(
+    entry: DictateHistoryEntry,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onExport: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    // The player itself lives in AudioPlayback.kt and is shared with the import screen (#301): the
+    // lifecycle — stop on completion, release on dispose, poll while running — is the part worth
+    // having in one place.
+    val player = rememberAudioPlayer(entry.audioPath) {
+        Toast.makeText(context, R.string.dictate__history_audio_missing, Toast.LENGTH_SHORT).show()
+    }
+    val playing = player.playing
+    val progress = player.progress
+    fun stop() = player.stop()
+    fun toggle() = player.toggle()
+
+    val surface = colorResource(R.color.dictate_home_surface)
+    val primary = colorResource(R.color.dictate_home_primary)
+    val textColor = colorResource(R.color.dictate_home_text)
+
+    JetPrefAlertDialog(
+        scrollModifier = florisDialogScroll(),
+        title = DateUtils.getRelativeDateTimeString(
+            context, entry.createdAt, DateUtils.MINUTE_IN_MILLIS, DateUtils.WEEK_IN_MILLIS, 0,
+        ).toString(),
+        // "Copy" is the dialog's main action (design ver.1). A failed entry has no committed text to
+        // copy — its placeholder must not land on the clipboard — so for those the confirm button is
+        // a plain OK that only closes.
+        confirmLabel = if (entry.failed) {
+            stringRes(android.R.string.ok)
+        } else {
+            stringRes(R.string.dictate__history_copy_button)
+        },
+        onConfirm = {
+            stop()
+            if (!entry.failed) onCopy()
+            onDismiss()
+        },
+        dismissLabel = stringRes(android.R.string.cancel),
+        onDismiss = { stop(); onDismiss() },
+    ) {
+        Column {
+            // The full text sits on a cream card in the home palette (customization #9); the dialog
+            // frame itself keeps the app theme, like the home screen's dialogs.
+            // When a prompt rewrote the dictation, both versions are shown (issue #240): the raw transcript
+            // is otherwise unrecoverable, since re-transcribing runs the whole prompt chain again. Driven by
+            // originalText rather than entry.reworded, which is only set for live prompts and would miss
+            // auto-formatting and auto-apply prompts.
+            val hasOriginal = entry.originalText.isNotEmpty() && entry.originalText != entry.text
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = surface, contentColor = textColor),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                SelectionContainer {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = if (hasOriginal) 320.dp else 260.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    ) {
+                        if (hasOriginal) {
+                            Column {
+                                TranscriptSection(
+                                    label = stringRes(R.string.dictate__history_original),
+                                    text = entry.originalText,
+                                    labelColor = primary,
+                                    textColor = textColor,
+                                    onCopy = { copyToClipboard(context, entry.originalText) },
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                TranscriptSection(
+                                    label = stringRes(R.string.dictate__history_result),
+                                    text = entry.text,
+                                    labelColor = primary,
+                                    textColor = textColor,
+                                    onCopy = { copyToClipboard(context, entry.text) },
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = entry.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (entry.failed) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    textColor
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            val meta = historyRowMeta(entry)
+            if (meta.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (entry.audioPath != null) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (playing) {
+                            CircularProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.size(40.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                        IconButton(onClick = { toggle() }, modifier = Modifier.size(44.dp)) {
+                            Icon(
+                                imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = stringRes(R.string.dictate__history_play),
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                    IconButton(onClick = onExport, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.FileDownload,
+                            contentDescription = stringRes(R.string.action__export),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                IconButton(onClick = onShare, enabled = !entry.failed, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = stringRes(R.string.dictate__stats_share),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onTogglePin, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = stringRes(R.string.emoji__history__pinned),
+                        modifier = Modifier.size(24.dp),
+                        tint = if (entry.pinned) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+            // Delete sits at the very bottom in red (design ver.1). Deleting resolves the detail entry
+            // to null, which closes this dialog on its own.
+            TextButton(
+                onClick = { stop(); onDelete() },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(
+                    text = stringRes(R.string.dictate__history_delete_button),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One labelled block of the detail dialog when a dictation exists in two versions (issue #240): a small
+ * caption, its own copy button, and the text itself. Kept inside the dialog's single scroll container so
+ * the two versions scroll together and stay comparable.
+ */
+@Composable
+private fun TranscriptSection(
+    label: String,
+    text: String,
+    labelColor: Color,
+    textColor: Color,
+    onCopy: () -> Unit,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = labelColor,
+            )
+            Spacer(Modifier.weight(1f))
+            // Outside the SelectionContainer's text flow, so copying a whole version stays one tap even
+            // though the text itself is also selectable by hand.
+            IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = stringRes(R.string.dictate__legacy_action_copy),
+                    modifier = Modifier.size(18.dp),
+                    tint = textColor.copy(alpha = 0.7f),
+                )
+            }
+        }
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = textColor)
+    }
 }
 
 /**
@@ -597,342 +945,6 @@ private fun ExportDialog(
             }
         }
     }
-}
-
-@Composable
-private fun OptionRow(
-    title: String,
-    value: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val alpha = if (enabled) 1f else 0.38f
-        Text(
-            modifier = Modifier.weight(1f),
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-        )
-        Spacer(Modifier.width(16.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-        )
-    }
-}
-
-@Composable
-private fun HistoryRow(
-    entry: DictateHistoryEntry,
-    onOpen: () -> Unit,
-    onShare: () -> Unit,
-    onCopy: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val context = LocalContext.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpen() }
-            .padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = entry.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (entry.failed) MaterialTheme.colorScheme.error else Color.Unspecified,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (entry.pinned) {
-                    Icon(
-                        imageVector = Icons.Default.PushPin,
-                        contentDescription = stringRes(R.string.emoji__history__pinned),
-                        modifier = Modifier.size(12.dp).padding(end = 2.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Text(
-                    text = DateUtils.getRelativeDateTimeString(
-                        context, entry.createdAt, DateUtils.MINUTE_IN_MILLIS, DateUtils.WEEK_IN_MILLIS, 0,
-                    ).toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val meta = historyRowMeta(entry)
-            if (meta.isNotEmpty()) {
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        // Uniform 44dp buttons with 24dp icons so share / copy / delete all read the same size. Share and
-        // copy are disabled for a failed entry (no committed text yet) until it is re-transcribed.
-        IconButton(onClick = onShare, enabled = !entry.failed, modifier = Modifier.size(44.dp)) {
-            Icon(
-                imageVector = Icons.Default.Share,
-                contentDescription = stringRes(R.string.dictate__stats_share),
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        IconButton(onClick = onCopy, enabled = !entry.failed, modifier = Modifier.size(44.dp)) {
-            Icon(
-                imageVector = Icons.Default.ContentCopy,
-                contentDescription = stringRes(R.string.dictate__history_copy),
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
-            Icon(
-                imageVector = Icons.Default.DeleteOutline,
-                contentDescription = stringRes(R.string.dictate__history_delete),
-                modifier = Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.error,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DetailDialog(
-    entry: DictateHistoryEntry,
-    onShare: () -> Unit,
-    onExport: () -> Unit,
-    onTogglePin: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    // The player itself lives in AudioPlayback.kt and is shared with the import screen (#301): the
-    // lifecycle — stop on completion, release on dispose, poll while running — is the part worth
-    // having in one place. The row of buttons below stays here, because this dialog's row also
-    // carries export, share and pin.
-    val player = rememberAudioPlayer(entry.audioPath) {
-        Toast.makeText(context, R.string.dictate__history_audio_missing, Toast.LENGTH_SHORT).show()
-    }
-    val playing = player.playing
-    val progress = player.progress
-    fun stop() = player.stop()
-    fun toggle() = player.toggle()
-
-    JetPrefAlertDialog(
-        scrollModifier = florisDialogScroll(),
-        title = DateUtils.getRelativeDateTimeString(
-            context, entry.createdAt, DateUtils.MINUTE_IN_MILLIS, DateUtils.WEEK_IN_MILLIS, 0,
-        ).toString(),
-        dismissLabel = stringRes(android.R.string.ok),
-        onDismiss = { stop(); onDismiss() },
-    ) {
-        Column {
-            // When a prompt rewrote the dictation, both versions are shown (issue #240): the raw transcript
-            // is otherwise unrecoverable, since re-transcribing runs the whole prompt chain again. Driven by
-            // originalText rather than entry.reworded, which is only set for live prompts and would miss
-            // auto-formatting and auto-apply prompts.
-            val hasOriginal = entry.originalText.isNotEmpty() && entry.originalText != entry.text
-            SelectionContainer {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = if (hasOriginal) 320.dp else 260.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    if (hasOriginal) {
-                        Column {
-                            TranscriptSection(
-                                label = stringRes(R.string.dictate__history_original),
-                                text = entry.originalText,
-                                onCopy = { copyToClipboard(context, entry.originalText) },
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            TranscriptSection(
-                                label = stringRes(R.string.dictate__history_result),
-                                text = entry.text,
-                                onCopy = { copyToClipboard(context, entry.text) },
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = entry.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (entry.failed) MaterialTheme.colorScheme.error else Color.Unspecified,
-                        )
-                    }
-                }
-            }
-            val meta = historyRowMeta(entry)
-            if (meta.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (entry.audioPath != null) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (playing) {
-                            CircularProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier.size(40.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        }
-                        IconButton(onClick = { toggle() }, modifier = Modifier.size(44.dp)) {
-                            Icon(
-                                imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = stringRes(R.string.dictate__history_play),
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
-                    IconButton(onClick = onExport, modifier = Modifier.size(44.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.FileDownload,
-                            contentDescription = stringRes(R.string.action__export),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-                IconButton(onClick = onShare, enabled = !entry.failed, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = stringRes(R.string.dictate__stats_share),
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onTogglePin, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.PushPin,
-                        contentDescription = stringRes(R.string.emoji__history__pinned),
-                        modifier = Modifier.size(24.dp),
-                        tint = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * One labelled block of the detail dialog when a dictation exists in two versions (issue #240): a small
- * caption, its own copy button, and the text itself. Kept inside the dialog's single scroll container so
- * the two versions scroll together and stay comparable.
- */
-@Composable
-private fun TranscriptSection(
-    label: String,
-    text: String,
-    onCopy: () -> Unit,
-) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.weight(1f))
-            // Outside the SelectionContainer's text flow, so copying a whole version stays one tap even
-            // though the text itself is also selectable by hand.
-            IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = Icons.Default.ContentCopy,
-                    contentDescription = stringRes(R.string.dictate__legacy_action_copy),
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Text(text = text, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun RetentionDialog(
-    entries: Int,
-    ageDays: Int,
-    budgetMb: Int,
-    onSave: (Int, Int, Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var e by remember { mutableStateOf(entries.toString()) }
-    var a by remember { mutableStateOf(ageDays.toString()) }
-    var b by remember { mutableStateOf(budgetMb.toString()) }
-    // Reuse the translated "{days} days" string to get the localized bare day-unit word for the label.
-    val dayUnit = stringRes(R.string.dictate__history_age_days, "days" to "").trim()
-
-    JetPrefAlertDialog(
-        scrollModifier = florisDialogScroll(),
-        title = stringRes(R.string.dictate__history_retention_title),
-        confirmLabel = stringRes(android.R.string.ok),
-        onConfirm = {
-            onSave(
-                e.toIntOrNull()?.coerceIn(1, 100_000) ?: entries,
-                a.toIntOrNull()?.coerceIn(0, 100_000) ?: ageDays,
-                b.toIntOrNull()?.coerceIn(0, 1_000_000) ?: budgetMb,
-            )
-        },
-        dismissLabel = stringRes(android.R.string.cancel),
-        onDismiss = onDismiss,
-    ) {
-        Column {
-            NumberField(
-                label = stringRes(R.string.dictate__history_max_entries_title),
-                value = e,
-                onChange = { e = it },
-            )
-            Spacer(Modifier.height(8.dp))
-            NumberField(
-                label = "${stringRes(R.string.dictate__history_max_age_title)} ($dayUnit)",
-                value = a,
-                onChange = { a = it },
-                supporting = "0 = ${stringRes(R.string.dictate__history_age_never)}",
-            )
-            Spacer(Modifier.height(8.dp))
-            NumberField(
-                label = "${stringRes(R.string.dictate__history_audio_budget_title)} (MB)",
-                value = b,
-                onChange = { b = it },
-            )
-        }
-    }
-}
-
-@Composable
-private fun NumberField(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    supporting: String? = null,
-) {
-    OutlinedTextField(
-        modifier = Modifier.fillMaxWidth(),
-        value = value,
-        onValueChange = { onChange(it.filter { c -> c.isDigit() }.take(7)) },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        supportingText = supporting?.let { s -> { Text(s) } },
-    )
 }
 
 /** "OpenAI · gpt-4o-mini-transcribe · 0:12 · 0.4 MB" — omits empty parts. */
