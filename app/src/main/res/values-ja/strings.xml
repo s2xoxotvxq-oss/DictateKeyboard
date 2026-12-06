@@ -1840,6 +1840,13 @@
     <string name="dictate__history_age_never">無制限</string>
     <string name="dictate__history_failed">文字起こしに失敗しました — 再文字起こしで再試行</string>
     <string name="dictate__history_search">履歴を検索</string>
+    <string name="dictate__history_search_hint">言葉で探す</string>
+    <string name="dictate__history_today">今日</string>
+    <string name="dictate__history_yesterday">昨日</string>
+    <string name="dictate__history_chars">{count}文字</string>
+    <string name="dictate__history_off_hint">履歴はオフになっています — 設定 → Dictate でオンにすると、ここに音声入力がたまります。</string>
+    <string name="dictate__history_copy_button">コピーする</string>
+    <string name="dictate__history_delete_button">削除</string>
     <string name="dictate__history_disk_usage">保存された音声：{size}</string>
     <string name="dictate__history_audio_missing">録音は利用できなくなりました。</string>
     <string name="dictate__history_copied">クリップボードにコピーしました</string>
