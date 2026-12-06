@@ -33,4 +33,10 @@
     <color name="dictate_overlay_cancel">#4A4A4A</color>
     <!-- Surface of the long-press rewording menu -->
     <color name="dictate_overlay_menu_surface">#2D2D2D</color>
+    <!-- Home screen (customization #8): the same design ver.1 palette under its own names, so the
+         home screen and bottom bar never depend on the recording panel's resources. -->
+    <color name="dictate_home_surface">#FFFEF1</color>
+    <color name="dictate_home_primary">#1656C3</color>
+    <color name="dictate_home_accent">#6BC5FF</color>
+    <color name="dictate_home_text">#151412</color>
 </resources>
