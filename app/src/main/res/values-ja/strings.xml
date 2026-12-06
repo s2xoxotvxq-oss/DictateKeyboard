@@ -1318,6 +1318,8 @@
     <string name="dictate__status_formatting">書式設定中…</string>
     <string name="dictate__status_retrying">再試行中…（{attempt}）</string>
     <string name="dictate__action_cancel">録音をキャンセル</string>
+    <string name="dictate__panel_new_line">改行</string>
+    <string name="dictate__panel_cancel">取消</string>
     <string name="dictate__action_pause">録音を一時停止</string>
     <string name="dictate__action_next_segment">次のセグメント</string>
     <string name="dictate__action_resume">録音を再開</string>
