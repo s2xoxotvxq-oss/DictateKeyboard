@@ -65,6 +65,7 @@ object DictateStats {
         if (d.statsFirstUseEpochMs.get() == 0L) d.statsFirstUseEpochMs.set(nowMs)
         updateStreak(d, today)
         addDailyWords(d, today, words)
+        addDailyTotals(d, today, text.length.toLong(), spokenSeconds.coerceAtLeast(0L))
         checkMilestones(d)
     }
 
@@ -129,6 +130,10 @@ object DictateStats {
         d.statsStreakCurrent.set(0)
         d.statsStreakBest.set(0)
         d.statsDaily.set("")
+        d.statsDailyChars.set("")
+        d.statsDailySecs.set("")
+        // Stay "seeded": the one-time history import must not resurrect the totals just cleared.
+        d.statsDailySeeded.set(true)
         // Clear milestone progress so they can be celebrated again, but keep the user's on/off choice.
         d.statsMilestoneTimeShown.set(0L)
         d.statsMilestoneCountShown.set(0L)
@@ -179,6 +184,60 @@ object DictateStats {
         map[today] = (map[today] ?: 0L) + words
         val cutoff = today - (DAILY_WINDOW_DAYS - 1)
         d.statsDaily.set(serializeDaily(map.filterKeys { it >= cutoff }))
+    }
+
+    /** Adds one dictation to the per-day character / spoken-second stores (customization #8). */
+    private suspend fun addDailyTotals(
+        d: FlorisPreferenceModel.Dictate,
+        today: Long,
+        chars: Long,
+        seconds: Long,
+    ) {
+        val cutoff = today - (DAILY_WINDOW_DAYS - 1)
+        val charsMap = parseDaily(d.statsDailyChars.get()).toMutableMap()
+        charsMap[today] = (charsMap[today] ?: 0L) + chars
+        d.statsDailyChars.set(serializeDaily(charsMap.filterKeys { it >= cutoff }))
+        val secsMap = parseDaily(d.statsDailySecs.get()).toMutableMap()
+        secsMap[today] = (secsMap[today] ?: 0L) + seconds
+        d.statsDailySecs.set(serializeDaily(secsMap.filterKeys { it >= cutoff }))
+    }
+
+    /** Character total recorded for [day] in the daily-chars store (0 when the day has none). */
+    fun dailyChars(raw: String, day: Long): Long = parseDaily(raw)[day] ?: 0L
+
+    /** Spoken-second total recorded for [day] in the daily-seconds store (0 when the day has none). */
+    fun dailySeconds(raw: String, day: Long): Long = parseDaily(raw)[day] ?: 0L
+
+    /**
+     * The streak to display: the stored run is only "current" while the last active day is today or
+     * yesterday; after a gap of a full day it reads as 0 until the next dictation restarts it.
+     */
+    fun displayStreak(current: Int, lastDayEpoch: Long, today: Long = LocalDate.now().toEpochDay()): Int =
+        if (lastDayEpoch == today || lastDayEpoch == today - 1L) current else 0
+
+    /**
+     * One-time import (customization #8): folds today's history totals into the daily stores so the
+     * home card is right on the first open after the update, then flags itself done. Each field keeps
+     * the larger of the stored and imported values — the history total covers the whole day, while the
+     * daily store may already hold dictations made after the update but before the first home open,
+     * and adding both would double-count those.
+     */
+    suspend fun seedDailyTotalsFromHistory(
+        prefs: FlorisPreferenceModel,
+        chars: Long,
+        seconds: Long,
+        today: Long = LocalDate.now().toEpochDay(),
+    ) {
+        val d = prefs.dictate
+        if (d.statsDailySeeded.get()) return
+        val cutoff = today - (DAILY_WINDOW_DAYS - 1)
+        val charsMap = parseDaily(d.statsDailyChars.get()).toMutableMap()
+        charsMap[today] = maxOf(charsMap[today] ?: 0L, chars.coerceAtLeast(0L))
+        d.statsDailyChars.set(serializeDaily(charsMap.filterKeys { it >= cutoff }))
+        val secsMap = parseDaily(d.statsDailySecs.get()).toMutableMap()
+        secsMap[today] = maxOf(secsMap[today] ?: 0L, seconds.coerceAtLeast(0L))
+        d.statsDailySecs.set(serializeDaily(secsMap.filterKeys { it >= cutoff }))
+        d.statsDailySeeded.set(true)
     }
 
     private fun parseDaily(raw: String): Map<Long, Long> {
