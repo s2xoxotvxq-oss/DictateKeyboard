@@ -2635,6 +2635,13 @@
     <string name="dictate__history_age_never" comment="Retention value: keep entries forever">No limit</string>
     <string name="dictate__history_failed" comment="Placeholder text for a logged dictation whose transcription failed; its audio can be re-transcribed">Transcription failed — re-transcribe to retry</string>
     <string name="dictate__history_search" comment="Placeholder in the history search field">Search history</string>
+    <string name="dictate__history_search_hint" comment="Placeholder of the always-visible search field on the history screen (customization #9)">Search by word</string>
+    <string name="dictate__history_today" comment="Date group heading on the history screen for entries from today (customization #9)">Today</string>
+    <string name="dictate__history_yesterday" comment="Date group heading on the history screen for entries from yesterday (customization #9)">Yesterday</string>
+    <string name="dictate__history_chars" comment="Character count in a history row. {count} is the number of characters (customization #9)">{count} characters</string>
+    <string name="dictate__history_off_hint" comment="Shown on the history screen instead of the empty message while history is switched off (customization #9)">History is off — turn it on under Settings → Dictate and your dictations will collect here.</string>
+    <string name="dictate__history_copy_button" comment="Main action button of the history detail dialog (customization #9)">Copy</string>
+    <string name="dictate__history_delete_button" comment="Delete button at the bottom of the history detail dialog (customization #9)">Delete</string>
     <string name="dictate__history_disk_usage" comment="Disk-usage line on the history screen. {size} is a file size like 12.3 MB">Retained audio: {size}</string>
     <string name="dictate__history_audio_missing" comment="Shown when a stored recording can no longer be played back">Recording is no longer available.</string>
     <string name="dictate__history_copied" comment="Toast confirmation after copying a transcript">Copied to clipboard</string>
