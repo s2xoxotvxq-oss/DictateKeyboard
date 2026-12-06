@@ -49,7 +49,8 @@ import dev.patrickgold.florisboard.app.ext.ExtensionImportScreenType
 import dev.patrickgold.florisboard.app.ext.ExtensionListScreen
 import dev.patrickgold.florisboard.app.ext.ExtensionListScreenType
 import dev.patrickgold.florisboard.app.ext.ExtensionViewScreen
-import dev.patrickgold.florisboard.app.settings.HomeScreen
+import dev.patrickgold.florisboard.app.settings.DictateHomeScreen
+import dev.patrickgold.florisboard.app.settings.SettingsRootScreen
 import dev.patrickgold.florisboard.app.settings.search.SettingsSearchScreen
 import dev.patrickgold.florisboard.app.settings.about.AboutScreen
 import dev.patrickgold.florisboard.app.settings.about.DataAttributionsScreen
@@ -132,6 +133,12 @@ object Routes {
         @Serializable
         @Deeplink("settings/home")
         object Home
+
+        // The settings list that used to be the start destination (customization #8): the start route
+        // now shows the Dictate home screen, and this route is where the "Settings" tab leads.
+        @Serializable
+        @Deeplink("settings/root")
+        object SettingsRoot
 
         @Serializable
         @Deeplink("settings/search")
@@ -402,7 +409,8 @@ object Routes {
         ) {
             composable<Setup.Screen> { SetupScreen() }
 
-            composableWithDeepLink(Settings.Home::class) { HomeScreen() }
+            composableWithDeepLink(Settings.Home::class) { DictateHomeScreen() }
+            composableWithDeepLink(Settings.SettingsRoot::class) { SettingsRootScreen() }
             composableWithDeepLink(Settings.Search::class) { SettingsSearchScreen() }
 
             composableWithDeepLink(Settings.Dictate::class) { DictateScreen() }
