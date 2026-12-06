@@ -1937,6 +1937,7 @@
     <string name="dictate__overlay_notification_channel" comment="Name of the notification channel for the floating-button recording notification">Floating dictation button</string>
     <string name="dictate__overlay_notification_recording" comment="Text of the ongoing notification shown while the floating button is recording">Recording — tap the floating button to transcribe</string>
     <string name="dictate__overlay_notification_working" comment="Text shown in the notification while the floating-button dictation is being transcribed">Transcribing…</string>
+    <string name="dictate__overlay_notification_keep_alive" comment="Text of the ongoing notification shown by the keep-alive service that keeps the floating button available (customization #7)">Floating button is on</string>
     <string name="dictate__floating_button_title" comment="Title of the floating-button settings screen">Floating button</string>
     <string name="dictate__floating_button_enable_title" comment="Master toggle for the floating dictation button">Floating dictation button</string>
     <string name="dictate__floating_button_enable_summary" comment="Summary under the floating-button master toggle">Show a floating button to dictate into any app, even when another keyboard is active.</string>
