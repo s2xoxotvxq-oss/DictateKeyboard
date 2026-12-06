@@ -89,6 +89,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState as collectFlowAsState
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.app.settings.DictateBottomBar
+import dev.patrickgold.florisboard.app.settings.DictateTab
 import dev.patrickgold.florisboard.dictate.DictateController
 import dev.patrickgold.florisboard.dictate.data.history.DictateHistoryEntry
 import dev.patrickgold.florisboard.dictate.data.history.DictateHistoryExporter
@@ -122,6 +124,8 @@ fun DictateHistoryScreen() = FlorisScreen {
     title = stringRes(R.string.dictate__history_title)
     previewFieldVisible = false
     scrollable = false
+
+    bottomBar { DictateBottomBar(DictateTab.HISTORY) }
 
     val context = LocalContext.current
     val prefs by FlorisPreferenceStore
