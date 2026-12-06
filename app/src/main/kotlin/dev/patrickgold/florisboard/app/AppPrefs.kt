@@ -673,6 +673,16 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "dictate__floating_button_copy_to_clipboard",
             default = true,
         )
+        // Result card on a refused insert (customizations #5/#10): when a floating-button insert is
+        // refused, the dictated text is kept in a standing card with a copy button, so it can be
+        // pasted on the spot instead of being lost. On by default — that card is the behaviour #5
+        // shipped with. Turning it off leaves the failure handler's clipboard copy and the plain
+        // error flash, but no standing card. The settings top screen (customization #10) presents
+        // this as "Keep a copy / コピーも残す".
+        val floatingButtonResultCard = boolean(
+            key = "dictate__floating_button_result_card",
+            default = true,
+        )
         // Extra entries in the menu the hold opens (issue #408), below the prompts. All off by default:
         // for a Gboard + bubble user that menu is the only route to their prompts, so nothing joins it
         // unasked. The hold is also the only free gesture the button has — #357 is why these are menu
