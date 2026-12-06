@@ -614,9 +614,11 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             default = false,
         )
         // Remember the button's position separately per app.
+        // Customization #7: default off — per-app positions are disabled in this build (see
+        // DictateBubbleController.PER_APP_POSITIONS_ENABLED), the button keeps one global position.
         val floatingButtonRememberPosition = boolean(
             key = "dictate__floating_button_remember_position",
-            default = true,
+            default = false,
         )
         // The remembered positions themselves (issue #323). Each is an anchor — a side of the screen plus
         // a share of the travel — not a pixel pair, so a position keeps its meaning when the screen it was
