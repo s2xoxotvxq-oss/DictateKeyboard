@@ -162,6 +162,31 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
     /** The text the card's Copy button puts on the clipboard — the error's detail, kept verbatim. */
     private var resultCardText: String = ""
 
+    /** The bottom recording panel (customization #6, stage 2): face, waveform, timer, live text, buttons. */
+    private var panelView: LinearLayout? = null
+    private var panelParams: WindowManager.LayoutParams? = null
+    private var panelAdded = false
+    private var panelFaceHost: FrameLayout? = null
+    private var panelFace: ImageView? = null
+    private var panelRing: PanelRingView? = null
+    private var panelGlow: PanelGlowView? = null
+    private var panelWave: WaveformView? = null
+    private var panelTimer: TextView? = null
+    private var panelText: TextView? = null
+    private var panelButtonsRow: LinearLayout? = null
+    private var panelBusyBar: TextView? = null
+    /** Which of the panel's two layouts is up; null until the panel is first applied a state. */
+    private var panelMode: PanelMode? = null
+    /** The drawable the panel face currently shows, so a state change only reloads it when it differs. */
+    private var panelFaceRes: Int = 0
+    /** The newest interim text, kept so the transcribing layout can freeze it and a late text can fill it. */
+    private var panelLastText: String = ""
+    /** The timer text last pushed to the panel, so the ticker only repaints it once a second. */
+    private var panelLastTimerText: String = ""
+    /** The panel face glow's smoothed level, driven by the ticker exactly as the character skin's is. */
+    private var panelSmoothed = 0f
+    private var panelBreatheAnim: ValueAnimator? = null
+
     /**
      * Distance between the bubble's visible shape and the cancel/undo button beside it.
      *
@@ -281,7 +306,12 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
             // The live caption (#453) follows the stream's text and the dictation's state; whether the bubble
             // itself is up is asked inside, since a hidden bubble has nothing to caption.
             combine(DictateController.interimText, DictateController.state) { text, state -> text to state }
-                .collect { (text, state) -> managePreview(text, state) }
+                .collect { (text, state) ->
+                    managePreview(text, state)
+                    // The panel's live line rides the same subscription (customization #6, stage 2);
+                    // no second collector is opened for it.
+                    managePanelText(text)
+                }
         }
         scope.launch {
             // A long-form dictation (#460) is known to be one only just after it reached Recording, and
@@ -381,6 +411,9 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
                 manageForeground(state)
                 manageTicker(state)
                 manageKeepScreenOn(state)
+                // Before the side buttons: they ask whether the panel is up, and the panel's own
+                // show/hide of the bubble windows has to be settled first (customization #6, stage 2).
+                managePanel(state, screenOn && appAllowed, show)
                 manageCancel(state, show)
                 managePause(state, show)
                 // Track when a dictation just finished so the undo button is offered only in that
@@ -416,6 +449,7 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
         snapAnim?.cancel()
         hidePromptMenu()
         hideResultCard()
+        hidePanel()
         hide()
         skin?.destroy()
         service.stopMicForeground()
@@ -466,17 +500,36 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
         hidePreview()
     }
 
+    /**
+     * Takes down only the bubble's own two windows — the touch window and the canvas — and nothing else
+     * (customization #6, stage 2). The recording panel uses this while it is up: [hide] would also drop
+     * the side windows and reset the idle dim, which the panel manages through its own conditions, and
+     * the success/error flash that follows a dictation needs the bubble restored by the ordinary
+     * visibility decision rather than by the panel. Clearing [added]/[visualAdded] is what lets that
+     * decision re-add the windows through [ensureShown] once the panel is gone.
+     */
+    private fun hideBubbleWindows() {
+        val view = rootView
+        if (added && view != null) runCatching { windowManager.removeView(view) }
+        added = false
+        val visual = skin?.root
+        if (visualAdded && visual != null) runCatching { windowManager.removeView(visual) }
+        visualAdded = false
+    }
+
     // --- Cancel button (shown while recording) ---------------------------------------------------
 
     private fun manageCancel(state: DictateController.UiState, shown: Boolean) {
-        if (shown && state is DictateController.UiState.Recording && prefs.dictate.floatingButtonCancelEnabled.get()) {
+        // The panel carries its own cancel button, so the side button stays down while it is up
+        // (customization #6, stage 2).
+        if (shown && !panelAdded && state is DictateController.UiState.Recording && prefs.dictate.floatingButtonCancelEnabled.get()) {
             if (cancelAdded || cancelShowJob?.isActive == true) return
             // A few frames later: adding a window is a round trip to the window manager, and the pill's
             // first step is drawn in this very frame. The button fades in over the opening anyway, so
             // nobody sees the difference — while the first frame no longer carries the cost.
             cancelShowJob = scope.launch {
                 delay(CANCEL_SHOW_DELAY_MS)
-                if (added && DictateController.state.value is DictateController.UiState.Recording) showCancel()
+                if (added && !panelAdded && DictateController.state.value is DictateController.UiState.Recording) showCancel()
             }
         } else {
             cancelShowJob?.cancel()
@@ -550,7 +603,13 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
      */
     private fun managePause(state: DictateController.UiState, shown: Boolean) {
         val wanted = DictateController.segmentedRecording.value || prefs.dictate.floatingButtonPauseEnabled.get()
-        if (shown && state is DictateController.UiState.Recording && wanted) {
+        // The panel replaces this button too (customization #6, stage 2) — except in a long-form
+        // dictation, where this slot is the Next button and, the panel's new-line button being still
+        // unwired, the only way to cut a segment. So while the panel is up the slot stays in
+        // long-form only. The panel also takes the bubble's own windows down, which is why the
+        // segmented subscription's `added` reads false then; the panel standing counts as shown here.
+        val suppressedByPanel = panelAdded && !DictateController.segmentedRecording.value
+        if ((shown || panelAdded) && state is DictateController.UiState.Recording && wanted && !suppressedByPanel) {
             if (pauseAdded) {
                 updatePauseIcon(state.paused)
                 return
@@ -560,7 +619,7 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
             pauseShowJob = scope.launch {
                 delay(CANCEL_SHOW_DELAY_MS)
                 val current = DictateController.state.value
-                if (added && current is DictateController.UiState.Recording) showPause(current.paused)
+                if ((added || panelAdded) && current is DictateController.UiState.Recording) showPause(current.paused)
             }
         } else {
             pauseShowJob?.cancel()
@@ -655,7 +714,9 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
      * — and hidden from accessibility services, so TalkBack does not speak into the microphone.
      */
     private fun managePreview(text: String, state: DictateController.UiState) {
-        val shown = added && !dimmed && state is DictateController.UiState.Recording &&
+        // The panel has a live line of its own, so the caption card stays down while it is up
+        // (customization #6, stage 2).
+        val shown = added && !panelAdded && !dimmed && state is DictateController.UiState.Recording &&
             text.isNotBlank() && DictateController.overlayPreviewWanted()
         if (!shown) {
             hidePreview()
@@ -989,6 +1050,429 @@ if (!show) {
         Toast.makeText(context, R.string.dictate__result_card_copied, Toast.LENGTH_SHORT).show()
         hideResultCard()
         DictateController.clearError()
+    }
+
+    // --- Recording panel (the bottom sheet of design ver.1, customization #6 stage 2) ------------
+
+    /**
+     * The recording panel: while a dictation runs from the floating button, the bottom half of the
+     * screen carries the face, the waveform, the elapsed time, the live text and the stop/cancel
+     * buttons, in place of the bubble and its side buttons. Only the recording and transcribing
+     * layouts live here — the moment the state leaves them the panel goes away, and the success and
+     * error signals stay with the bubble exactly as before (stage 2 does not touch them).
+     *
+     * Like the result card it answers to the screen and the per-app filter alone ([surroundingsOk]),
+     * not to the bubble being up: the bubble's own windows are in fact taken down for it (see
+     * [hideBubbleWindows]) and restored when it leaves.
+     */
+    private fun managePanel(
+        state: DictateController.UiState,
+        surroundingsOk: Boolean,
+        bubbleShown: Boolean,
+    ) {
+        val show = surroundingsOk &&
+            (state is DictateController.UiState.Recording ||
+                state is DictateController.UiState.Transcribing ||
+                state is DictateController.UiState.Rewording)
+        if (!show) {
+            val wasAdded = panelAdded
+            hidePanel()
+            // The bubble's windows went down for the panel; if the bubble's own decision wants them
+            // (the dictation just ended), put them back now, in this same emission, so the
+            // success/error flash [reportTerminalState] raises below lands on a bubble that is
+            // actually on screen.
+            if (wasAdded && bubbleShown) ensureShown()
+            return
+        }
+        showPanel()
+        applyPanelState(state)
+    }
+
+    private fun showPanel() {
+        val view = panelView ?: createPanelView().also { panelView = it }
+        val lp = panelParams ?: createPanelParams().also { panelParams = it }
+        // The height is a measured share of the screen, refreshed on every show (and on a geometry
+        // change, see [relayoutPanel]): a WRAP_CONTENT sheet would size itself to its contents.
+        lp.height = (screenHeight() * PANEL_HEIGHT_FRACTION).toInt()
+        if (!panelAdded) {
+            runCatching {
+                service.noteOwnWindowChange()
+                windowManager.addView(view, lp)
+                panelAdded = true
+            }
+        }
+        // Two faces on screen would read as two buttons: while the panel is up, the bubble's own
+        // windows come down. The side windows are held by their own conditions, not by this.
+        hideBubbleWindows()
+    }
+
+    private fun hidePanel() {
+        stopPanelBreathe()
+        val view = panelView
+        if (panelAdded && view != null) {
+            service.noteOwnWindowChange()
+            runCatching { windowManager.removeView(view) }
+        }
+        panelAdded = false
+        panelMode = null
+    }
+
+    /** Re-measures the panel against a changed screen (rotation, a fold, split screen). */
+    private fun relayoutPanel() {
+        if (!panelAdded) return
+        val view = panelView ?: return
+        val lp = panelParams ?: return
+        val h = (screenHeight() * PANEL_HEIGHT_FRACTION).toInt()
+        if (lp.height == h) return
+        lp.height = h
+        runCatching { windowManager.updateViewLayout(view, lp) }
+    }
+
+    private fun createPanelParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        (screenHeight() * PANEL_HEIGHT_FRACTION).toInt(),
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        // Touchable — the sheet's whole point is its buttons — but NOT_FOCUSABLE, like the result
+        // card, so the field being dictated into keeps its focus and its cursor.
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+        PixelFormat.TRANSLUCENT,
+    ).apply { gravity = Gravity.BOTTOM }
+
+    private fun createPanelView(): LinearLayout {
+        val dark = color(R.color.dictate_panel_text)
+        // --- Top row: the face (glow behind, ring around), the waveform, the elapsed time ---
+        val glow = PanelGlowView(context).also { panelGlow = it }
+        val face = ImageView(context).also { panelFace = it }
+        val ring = PanelRingView(context).also { panelRing = it }
+        val faceHost = FrameLayout(context).apply {
+            addView(glow, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+            ))
+            addView(face, FrameLayout.LayoutParams(dp(PANEL_FACE_DP), dp(PANEL_FACE_DP), Gravity.CENTER))
+            addView(ring, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+            ))
+        }.also { panelFaceHost = it }
+        val wave = WaveformView(context, barCount = 15).apply {
+            barColor = color(R.color.dictate_panel_accent)
+        }.also { panelWave = it }
+        val timer = TextView(context).apply {
+            setTextColor(dark)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            text = "0:00"
+        }.also { panelTimer = it }
+        val topRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(faceHost, LinearLayout.LayoutParams(dp(PANEL_FACE_HOST_DP), dp(PANEL_FACE_HOST_DP)))
+            addView(wave, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                leftMargin = dp(12)
+                rightMargin = dp(12)
+            })
+            addView(timer, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }
+        // --- Middle: the live line. Bottom-gravitied inside its share of the sheet, so the newest
+        // words — the tail [managePanelText] keeps — sit just above the buttons. With batch
+        // transcription nothing ever arrives here and the area simply stays empty.
+        val live = TextView(context).apply {
+            setTextColor(dark)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.BOTTOM
+        }.also { panelText = it }
+        // --- Bottom row (recording): new line (frame only), stop (the one big action), cancel ---
+        val newLine = TextView(context).apply {
+            text = context.getString(R.string.dictate__panel_new_line)
+            contentDescription = text
+            setTextColor(dark)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpf(12f)
+                setStroke(dp(1), color(R.color.dictate_panel_primary))
+                setColor(Color.TRANSPARENT)
+            }
+            // Shown but deliberately not wired (customization #6, stage 2): breaking a line
+            // mid-dictation needs a change to how transcripts are joined, which is its own step.
+            // Until then this is a disabled placeholder — no click listener, on purpose.
+            isEnabled = false
+            alpha = 0.4f
+        }
+        val stop = TextView(context).apply {
+            text = context.getString(R.string.dictate__legacy_stop)
+            contentDescription = text
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            background = roundedRect(color(R.color.dictate_panel_primary), dpf(12f))
+            setOnClickListener {
+                if (floatingButtonTapBuzzes(context, prefs)) vibrateTap()
+                // The bubble tap's own route, wrapper included: while recording, this stops the
+                // recording and starts the transcription (see [onTap]).
+                startingDictation {
+                    DictateController.onMicClick(context, DictateController.OutputTarget.OVERLAY)
+                }
+            }
+        }
+        val cancel = TextView(context).apply {
+            text = context.getString(R.string.dictate__panel_cancel)
+            contentDescription = context.getString(R.string.dictate__action_cancel)
+            setTextColor(ColorUtils.setAlphaComponent(dark, 160))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            setOnClickListener {
+                if (floatingButtonTapBuzzes(context, prefs)) vibrateTap()
+                // The cancel side button's call, unchanged: in long-form it keeps what has been
+                // transcribed and drops only the part being recorded.
+                DictateController.cancelOrDiscardSegment(context)
+            }
+        }
+        val buttons = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(newLine, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            addView(stop, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(10)
+                rightMargin = dp(10)
+            })
+            addView(cancel, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }.also { panelButtonsRow = it }
+        // --- Bottom row (transcribing): one bar that takes no taps, in place of the buttons ---
+        val busyBar = TextView(context).apply {
+            setTextColor(dark)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            background = roundedRect(color(R.color.dictate_panel_accent), dpf(12f))
+            isEnabled = false
+            visibility = View.GONE
+        }.also { panelBusyBar = it }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            // A sheet, not a card: square where it meets the bottom edge, rounded only at the top.
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                val r = dpf(20f)
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setColor(color(R.color.dictate_panel_surface))
+            }
+            elevation = dpf(8f)
+            clipToOutline = true
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            addView(topRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            addView(live, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+            ).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(10)
+            })
+            addView(buttons, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            addView(busyBar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }
+    }
+
+    /** Switches the panel between its recording and transcribing layouts and paints the face's state. */
+    private fun applyPanelState(state: DictateController.UiState) {
+        if (panelView == null) return
+        applyPanelFace(state)
+        val busy = state is DictateController.UiState.Transcribing ||
+            state is DictateController.UiState.Rewording
+        val mode = if (busy) PanelMode.BUSY else PanelMode.RECORDING
+        if (mode != panelMode) {
+            panelMode = mode
+            panelButtonsRow?.visibility = if (busy) View.GONE else View.VISIBLE
+            panelBusyBar?.visibility = if (busy) View.VISIBLE else View.GONE
+            if (busy) {
+                panelBusyBar?.text = context.getString(
+                    if (state is DictateController.UiState.Rewording) {
+                        R.string.dictate__status_rewording
+                    } else {
+                        R.string.dictate__status_transcribing
+                    },
+                )
+                startPanelBreathe()
+            } else {
+                stopPanelBreathe()
+                setPanelGlow(0f)
+                panelSmoothed = 0f
+                panelWave?.reset()
+                panelLastTimerText = "0:00"
+                panelTimer?.text = panelLastTimerText
+            }
+        }
+        if (busy) {
+            setPanelRing(color(R.color.dictate_panel_accent))
+            panelGlow?.glowColor = color(R.color.dictate_panel_accent)
+            // The text freezes at the last interim words; with none (plain batch transcription)
+            // the live area folds away instead of standing empty.
+            val frozen = BubbleLivePreview.tail(panelLastText, PANEL_TEXT_MAX_CHARS)
+            if (frozen.isBlank()) {
+                panelText?.visibility = View.GONE
+            } else {
+                panelText?.visibility = View.VISIBLE
+                panelText?.text = frozen
+            }
+        } else {
+            setPanelRing(color(R.color.dictate_overlay_recording))
+            panelGlow?.glowColor = color(R.color.dictate_overlay_recording)
+            panelText?.visibility = View.VISIBLE
+            panelText?.text = BubbleLivePreview.tail(panelLastText, PANEL_TEXT_MAX_CHARS)
+        }
+    }
+
+    /**
+     * Feeds the panel's live line from the interim-text subscription — the same one the preview card
+     * rides, so no second collector exists. Batch transcription produces no interim text at all, so
+     * the line simply stays empty there; the panel stands on its waveform, timer and buttons. While
+     * transcribing the line is frozen by [applyPanelState] and late text does not move it.
+     */
+    private fun managePanelText(text: String) {
+        panelLastText = text
+        if (!panelAdded || panelMode != PanelMode.RECORDING) return
+        panelText?.text = BubbleLivePreview.tail(text, PANEL_TEXT_MAX_CHARS)
+    }
+
+    /**
+     * The artwork the panel's face shows for a state. One picture for every state for now — the
+     * state is read from the ring and the glow instead — so new expressions, when their artwork
+     * arrives, slot in here and nowhere else (design ver.1, customization #6 stage 2).
+     */
+    private fun panelFaceResFor(state: DictateController.UiState): Int =
+        R.drawable.dictate_bubble_face
+
+    private fun applyPanelFace(state: DictateController.UiState) {
+        val res = panelFaceResFor(state)
+        if (res == panelFaceRes) return
+        panelFaceRes = res
+        panelFace?.setImageBitmap(loadPanelFaceBitmap(res))
+    }
+
+    /**
+     * [resId] as a round face bitmap, made the way the character skin makes its own (that copy is
+     * private to the skin): centre-cropped to a square, drawn at [FACE_SCALE] inside a cream disc
+     * and clipped to the disc's circle, which keeps the artwork's mic badge inside the rim.
+     */
+    private fun loadPanelFaceBitmap(resId: Int): Bitmap? {
+        val raw = BitmapFactory.decodeResource(context.resources, resId) ?: return null
+        val side = minOf(raw.width, raw.height)
+        val square = Bitmap.createBitmap(raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side)
+        val out = Bitmap.createBitmap(FACE_BITMAP_PX, FACE_BITMAP_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val centre = FACE_BITMAP_PX / 2f
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FACE_DISC_COLOR }
+        canvas.drawCircle(centre, centre, centre, fill)
+        val inset = FACE_BITMAP_PX * (1f - FACE_SCALE) / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.save()
+        canvas.clipPath(Path().apply { addCircle(centre, centre, centre, Path.Direction.CW) })
+        canvas.drawBitmap(
+            square,
+            null,
+            RectF(inset, inset, FACE_BITMAP_PX - inset, FACE_BITMAP_PX - inset),
+            paint,
+        )
+        canvas.restore()
+        return out
+    }
+
+    private fun setPanelRing(colorInt: Int) {
+        val ring = panelRing ?: return
+        if (ring.ringColor != colorInt) {
+            ring.ringColor = colorInt
+            ring.invalidate()
+        }
+    }
+
+    /** Drives the panel face's glow and a subtle face scale from a 0..1 level, as the character skin's does. */
+    private fun setPanelGlow(level: Float) {
+        val l = level.coerceIn(0f, 1f)
+        panelGlow?.let {
+            it.level = l
+            it.invalidate()
+        }
+        val s = 1f + l * 0.06f
+        panelFace?.scaleX = s
+        panelFace?.scaleY = s
+    }
+
+    /** The transcribing face's slow breathing, ported from the character skin: the glow swells and settles. */
+    private fun startPanelBreathe() {
+        if (panelBreatheAnim != null) return
+        panelBreatheAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1100
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { setPanelGlow(0.2f + 0.5f * (it.animatedValue as Float)) }
+            start()
+        }
+    }
+
+    private fun stopPanelBreathe() {
+        panelBreatheAnim?.cancel()
+        panelBreatheAnim = null
+    }
+
+    /** The PillSkin timer's "%d:%02d", duplicated small: the original is private to that skin. */
+    private fun formatPanelElapsed(ms: Long): String {
+        val totalSec = (ms / 1000).toInt()
+        return "%d:%02d".format(totalSec / 60, totalSec % 60)
+    }
+
+    /** A thin ring hugging the panel face, recoloured per state; the face shows through inside it. */
+    private inner class PanelRingView(context: Context) : View(context) {
+        var ringColor: Int = color(R.color.dictate_overlay_recording)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+        override fun onDraw(canvas: Canvas) {
+            val stroke = dpf(2.5f)
+            paint.strokeWidth = stroke
+            paint.color = ringColor
+            val r = dp(PANEL_FACE_DP) / 2f + dpf(2f)
+            canvas.drawCircle(width / 2f, height / 2f, r - stroke / 2f, paint)
+        }
+    }
+
+    /** The voice glow behind the panel face, the character skin's glow kept in the same shape. */
+    private inner class PanelGlowView(context: Context) : View(context) {
+        var glowColor: Int = color(R.color.dictate_overlay_recording)
+        var level: Float = 0f
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun onDraw(canvas: Canvas) {
+            if (level <= 0.01f || width == 0) return
+            val cx = width / 2f
+            val cy = height / 2f
+            val coreRadiusPx = dp(PANEL_FACE_DP) / 2f
+            val glowR = coreRadiusPx + dpf(2f) + level * dpf(8f)
+            if (glowR <= coreRadiusPx) return
+            val inner = (coreRadiusPx / glowR).coerceIn(0f, 0.95f)
+            val a = (50 + level * 150f).toInt().coerceIn(0, 255)
+            val rgb = glowColor and 0x00FFFFFF
+            val cIn = rgb or (a shl 24)
+            paint.shader = RadialGradient(
+                cx, cy, glowR,
+                intArrayOf(cIn, cIn, rgb),
+                floatArrayOf(0f, inner, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawCircle(cx, cy, glowR, paint)
+        }
     }
 
     // --- Undo button (shown beside the bubble right after a dictation, issue #133) ----------------
@@ -1937,10 +2421,12 @@ if (!show) {
      */
     fun onScreenGeometryChanged() {
         applyAnchor()
+        relayoutPanel()
         // The metrics can still describe the old screen when the callback arrives. One trip through the
         // view's own queue lands after the window has been laid out again; applying twice costs nothing
         // because the second pass finds the position already correct and returns.
         rootView?.post { applyAnchor() }
+        panelView?.post { relayoutPanel() }
     }
 
     /** Saves the bubble position for the leaving app and restores the position saved for the new app. */
@@ -2190,6 +2676,18 @@ if (!show) {
                 }
                 val elapsed = rec?.let { elapsedOf(it) } ?: 0L
                 skin?.onRecordingTick(level, elapsed)
+                // The panel rides this same ticker (customization #6, stage 2) — no second clock.
+                // A paused recording already reads level 0 and a frozen elapsed at this point.
+                if (panelAdded) {
+                    panelWave?.push(level)
+                    panelSmoothed += (level - panelSmoothed) * 0.35f
+                    setPanelGlow(panelSmoothed)
+                    val timerText = formatPanelElapsed(elapsed)
+                    if (timerText != panelLastTimerText) {
+                        panelLastTimerText = timerText
+                        panelTimer?.text = timerText
+                    }
+                }
                 delay(TICK_MS)
             }
         }
@@ -2293,6 +2791,9 @@ if (!show) {
 
     /** A transient, non-state flash shown briefly on the button. */
     private enum class FlashKind { ERROR, SUCCESS }
+
+    /** Which of the recording panel's two layouts is on screen (customization #6, stage 2). */
+    private enum class PanelMode { RECORDING, BUSY }
 
     /** Strategy that renders the bubble for a given design; owned by the controller. */
     private interface BubbleSkin {
@@ -3513,6 +4014,12 @@ if (!show) {
         /** The result card's widest, and the tallest its scrolling text may grow (customization #5). */
         private const val RESULT_CARD_MAX_WIDTH = 0.85f
         private const val RESULT_CARD_MAX_HEIGHT = 0.4f
+        /** The recording panel's height as a share of the screen, and its live line's character budget (customization #6, stage 2). */
+        private const val PANEL_HEIGHT_FRACTION = 0.5f
+        private const val PANEL_TEXT_MAX_CHARS = 200
+        /** The panel face's host square and the face inside it, in dp (customization #6, stage 2). */
+        private const val PANEL_FACE_HOST_DP = 72
+        private const val PANEL_FACE_DP = 56
         /**
          * Per-app bubble positions are disabled in this build (customization #7): the button keeps one
          * global position instead of jumping to a remembered spot whenever the foreground app changes.
