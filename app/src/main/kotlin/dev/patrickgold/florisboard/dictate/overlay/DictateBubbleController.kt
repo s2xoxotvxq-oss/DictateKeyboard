@@ -1945,7 +1945,9 @@ if (!show) {
 
     /** Saves the bubble position for the leaving app and restores the position saved for the new app. */
     private fun onForegroundPackageChanged(pkg: String?) {
-        if (!prefs.dictate.floatingButtonRememberPosition.get()) {
+        // Customization #7: per-app bubble positions are disabled in this build — the button keeps one
+        // global position, so a foreground-app change never restores another app's remembered anchor.
+        if (!PER_APP_POSITIONS_ENABLED || !prefs.dictate.floatingButtonRememberPosition.get()) {
             currentPackage = pkg
             return
         }
@@ -1973,7 +1975,9 @@ if (!show) {
     private fun rememberCurrentPosition() {
         if (needsInitialPlacement) return
         captureAnchor()
-        if (!prefs.dictate.floatingButtonRememberPosition.get()) return
+        // Customization #7: the anchor above is still captured (screen-geometry changes need it), but
+        // with per-app positions disabled nothing is filed under a package name in this build.
+        if (!PER_APP_POSITIONS_ENABLED || !prefs.dictate.floatingButtonRememberPosition.get()) return
         val pkg = currentPackage ?: return
         val stored = prefs.dictate.floatingButtonPositions.get().toMap()
         stored.remove(pkg) // re-insert at the back, so the list stays in least-recently-used order
@@ -3509,6 +3513,11 @@ if (!show) {
         /** The result card's widest, and the tallest its scrolling text may grow (customization #5). */
         private const val RESULT_CARD_MAX_WIDTH = 0.85f
         private const val RESULT_CARD_MAX_HEIGHT = 0.4f
+        /**
+         * Per-app bubble positions are disabled in this build (customization #7): the button keeps one
+         * global position instead of jumping to a remembered spot whenever the foreground app changes.
+         */
+        private const val PER_APP_POSITIONS_ENABLED = false
         /** The character face bitmap's size, its scale inside the disc, and the disc colour (customization #6). */
         private const val FACE_BITMAP_PX = 512
         private const val FACE_SCALE = 0.85f
