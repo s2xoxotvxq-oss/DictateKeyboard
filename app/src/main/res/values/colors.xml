@@ -33,10 +33,4 @@
     <color name="dictate_overlay_cancel">#4A4A4A</color>
     <!-- Surface of the long-press rewording menu -->
     <color name="dictate_overlay_menu_surface">#2D2D2D</color>
-    <!-- Recording panel (customization #6, stage 2): the design ver.1 cream sheet and its accents.
-         New names on purpose — the dark overlay colours above stay untouched. -->
-    <color name="dictate_panel_surface">#FFFEF1</color>
-    <color name="dictate_panel_primary">#1656C3</color>
-    <color name="dictate_panel_accent">#6BC5FF</color>
-    <color name="dictate_panel_text">#151412</color>
 </resources>
