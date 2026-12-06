@@ -2106,6 +2106,12 @@
     <!-- Dictate in-Smartbar recording controls -->
     <string name="dictate__status_retrying" comment="Shown while a failed transcription is being retried. {attempt} is the attempt number.">Retrying… ({attempt})</string>
     <string name="dictate__action_cancel" comment="Content description for the button that discards the current recording">Cancel recording</string>
+    <!-- Dictate home screen (customization #8) -->
+    <string name="dictate__home_tab_home" comment="Label of the Home tab in the bottom bar">Home</string>
+    <string name="dictate__home_greeting" comment="Speech-bubble greeting next to the Pon-chan artwork on the home screen">Let\'s talk again today</string>
+    <string name="dictate__home_today_title" comment="Title of the home screen card with today's characters, time spoken and day streak">What your voice made today</string>
+    <string name="dictate__home_recent_title" comment="Heading of the home screen list of the most recent transcriptions">Recent transcriptions</string>
+    <string name="dictate__home_recent_empty" comment="Shown on the home screen when there are no transcriptions yet">No transcriptions yet</string>
     <string name="dictate__action_pause" comment="Content description for the button that pauses the recording">Pause recording</string>
     <string name="dictate__action_next_segment" comment="Content description for the long-form button that finishes the current segment and keeps recording">Next segment</string>
     <string name="dictate__action_resume" comment="Content description for the button that resumes the recording">Resume recording</string>
