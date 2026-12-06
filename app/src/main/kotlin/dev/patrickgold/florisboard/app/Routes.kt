@@ -50,6 +50,7 @@ import dev.patrickgold.florisboard.app.ext.ExtensionListScreen
 import dev.patrickgold.florisboard.app.ext.ExtensionListScreenType
 import dev.patrickgold.florisboard.app.ext.ExtensionViewScreen
 import dev.patrickgold.florisboard.app.settings.DictateHomeScreen
+import dev.patrickgold.florisboard.app.settings.SettingsAllScreen
 import dev.patrickgold.florisboard.app.settings.SettingsRootScreen
 import dev.patrickgold.florisboard.app.settings.search.SettingsSearchScreen
 import dev.patrickgold.florisboard.app.settings.about.AboutScreen
@@ -139,6 +140,12 @@ object Routes {
         @Serializable
         @Deeplink("settings/root")
         object SettingsRoot
+
+        // The full settings list, moved behind the "Other" row of the settings top
+        // (customization #10).
+        @Serializable
+        @Deeplink("settings/all")
+        object SettingsAll
 
         @Serializable
         @Deeplink("settings/search")
@@ -411,6 +418,7 @@ object Routes {
 
             composableWithDeepLink(Settings.Home::class) { DictateHomeScreen() }
             composableWithDeepLink(Settings.SettingsRoot::class) { SettingsRootScreen() }
+            composableWithDeepLink(Settings.SettingsAll::class) { SettingsAllScreen() }
             composableWithDeepLink(Settings.Search::class) { SettingsSearchScreen() }
 
             composableWithDeepLink(Settings.Dictate::class) { DictateScreen() }
