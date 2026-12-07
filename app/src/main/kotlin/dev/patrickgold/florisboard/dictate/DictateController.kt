@@ -2617,7 +2617,20 @@ object DictateController {
         val outputText = if (isLive) {
                 mappedText
         } else {
-                JapaneseTextPostProcessor.process(mappedText, activeLanguage().code)
+                // Filler cut (fork customization #11): the Japanese hesitations (えーと, うーん,
+                // なんかね, えー, and うん, ま, ていうか, みたいな in their strict shapes) come out
+                // before the cleanup below, while the on-device model's
+                // chunk-seam spaces still mark them as standing on their own — the cleanup would
+                // glue "今日は えーと 次" into "今日はえーと次" and hide them. The cleanup then
+                // tidies whatever the cut leaves. This is the one place every route ends up in
+                // (batch, realtime, segmented, on-device, file import), so the cut covers the
+                // insert, the history, the stats and the clipboard alike.
+                val fillerCut = if (prefs.dictate.removeFillers.get()) {
+                    JapaneseFillerPostProcessor.process(mappedText, activeLanguage().code)
+                } else {
+                    mappedText
+                }
+                JapaneseTextPostProcessor.process(fillerCut, activeLanguage().code)
         }
         // The space in front of it, if the field needs one (#443). Kept out of [outputText] on purpose:
         // the history, the re-insert cache and the clipboard copies hold the dictation, not the seam.
