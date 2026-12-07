@@ -719,6 +719,13 @@ fun DictateOutputScreen() = FlorisScreen {
             summary = stringRes(R.string.dictate__drop_final_full_stop_summary),
         )
         SwitchPreference(
+            prefs.dictate.removeFillers,
+            icon = Icons.Default.ContentCut,
+            modifier = Modifier.settingsSearchAnchor("dictate__remove_fillers_title"),
+            title = stringRes(R.string.dictate__remove_fillers_title),
+            summary = stringRes(R.string.dictate__remove_fillers_summary),
+        )
+        SwitchPreference(
             prefs.dictate.seamCase,
             icon = Icons.Default.TextFields,
             modifier = Modifier.settingsSearchAnchor("dictate__seam_case_title"),
