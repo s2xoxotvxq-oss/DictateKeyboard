@@ -60,9 +60,39 @@ class JapaneseFillerPostProcessorTest : FunSpec({
         cut("今日は、ていうか、明日行こう。") shouldBe "今日は、明日行こう。"
     }
 
+    test("a standalone un sentence goes (fix 1)") {
+        cut("うん。") shouldBe ""
+        cut("うん。分かった。") shouldBe "分かった。"
+        cut("分かった。うん。また明日。") shouldBe "分かった。また明日。"
+        cut("分かった。うん。 また明日。") shouldBe "分かった。また明日。"
+        cut("分かった。 うん。また明日。") shouldBe "分かった。また明日。"
+        cut("行く。\nうん。\n次。") shouldBe "行く。\n次。"
+        cut("うん。うん。") shouldBe ""
+    }
+
+    test("a run of punctuation collapses to one mark (fix 2)") {
+        cut("今日は。。明日も晴れです。") shouldBe "今日は。明日も晴れです。"
+        cut("あの、、それで進めます。") shouldBe "あの、それで進めます。"
+        cut("終わりました。、次に行きます。") shouldBe "終わりました。次に行きます。"
+        cut("そうですね、。では始めます。") shouldBe "そうですね。では始めます。"
+        cut("そうです。。") shouldBe "そうです。"
+    }
+
+    test("the punctuation pass also catches what a cut leaves behind (fix 2)") {
+        cut("えーと、今日は。。寒いです。") shouldBe "今日は。寒いです。"
+        cut("うーん、決めた。。、次だ。") shouldBe "決めた。次だ。"
+    }
+
+    test("emphasis and leader dots are not punctuation runs (fix 2)") {
+        cut("すごい！！本当ですか？！") shouldBe "すごい！！本当ですか？！"
+        cut("本当！？うそ！") shouldBe "本当！？うそ！"
+        cut("彼は言った……その後、黙った。") shouldBe "彼は言った……その後、黙った。"
+    }
+
     test("the strict three stay when they carry meaning") {
-        cut("うん。") shouldBe "うん。" // a reply on its own
         cut("うんと言った。") shouldBe "うんと言った。"
+        cut("彼はうん。") shouldBe "彼はうん。" // not a sentence head
+        cut("うんうん。") shouldBe "うんうん。"
         cut("うんうん、そうだね。") shouldBe "うんうん、そうだね。"
         cut("彼はうんと頷いた。") shouldBe "彼はうんと頷いた。"
         cut("まあ、いいか。") shouldBe "まあ、いいか。"
@@ -113,5 +143,6 @@ class JapaneseFillerPostProcessorTest : FunSpec({
     test("only Japanese dictations are touched") {
         JapaneseFillerPostProcessor.process("えーと、hello world", "en") shouldBe "えーと、hello world"
         JapaneseFillerPostProcessor.process("えーと、今日は", DictateLanguages.DETECT) shouldBe "今日は"
+        JapaneseFillerPostProcessor.process("hello。。", "en") shouldBe "hello。。"
     }
 })
