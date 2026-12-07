@@ -491,6 +491,15 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "dictate__drop_final_full_stop",
             default = false,
         )
+        // Cut the Japanese fillers (えーと, うーん, なんかね, えー, and — only in their one
+        // unmistakable filler shape — うん, ま, ていうか and a trailing みたいな) out of a
+        // finished dictation (fork customization #11, see JapaneseFillerPostProcessor).
+        // On by default — in those shapes
+        // the words are never meant as writing. Deterministic, every provider, local and cloud.
+        val removeFillers = boolean(
+            key = "dictate__remove_fillers",
+            default = true,
+        )
         // Case a dictation's first letter for where it lands (issue #476): small in the middle of a sentence,
         // where the dictionaries write the word small; a capital after a sentence end. On by default — a
         // provider capitalises every utterance, and in the middle of a sentence that is nearly always wrong.
