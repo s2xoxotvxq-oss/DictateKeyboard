@@ -23,7 +23,11 @@ package dev.patrickgold.florisboard.dictate
  * - **The strict three — うん, ま, ていうか.** These can carry meaning, so they are cut only
  *   in the one shape that is unmistakably a filler (see [isStrictlyPlaced]): a sentence head
  *   for うん and ま, and for all three a 、 of their own with real text behind it. Where the
- *   shape is anything else — "うんと言った", "まあ", "ていうかさ" — the word stays.
+ *   shape is anything else — "うんと言った", "まあ", "ていうかさ" — the word stays. One
+ *   exception, added by fix 1 of this customization: a うん that stands as a whole sentence
+ *   of its own at a sentence head ("うん。", "分かった。うん。また明日。") is cut too — the
+ *   owner decided a written dictation never wants that reply sentence. See
+ *   [isStandaloneUnSentence].
  * - **The strictest one — みたいな.** Mostly it is a real simile ("猫みたいな動き"), so it
  *   is cut only where it trails at the very end of the text behind an already complete
  *   statement ("用意しておくみたいな。"), or stands as a fragment behind one
@@ -46,6 +50,15 @@ package dev.patrickgold.florisboard.dictate
  * cut leaves behind is tidied: a doubled 、 or 。 collapses, a 、 in front of 。 goes, and a
  * 、 or 。 stranded at the start of the text goes. That tidying runs only when something was
  * actually cut, so a dictation without fillers comes out byte for byte as it went in.
+ *
+ * A second, independent cleanup (fix 2 of this customization) squashes a run of 、 and 。
+ * into a single mark — "。。", "、、", "。、", "、。" all become one mark, 。 winning
+ * whenever the run holds one. Speech models double these marks at a pause, and unlike the
+ * tidying above this pass runs on *every* Japanese dictation, filler or not: a doubled 。
+ * is never what the user meant to write. It runs after the filler cut, so it also catches
+ * the overlaps a cut itself can leave behind (a "。、" the cut's own tidying does not
+ * know). Runs of ！ and ？ ("！！", "？！", "！？") are emphasis and stay untouched, as do
+ * the leader dots … and ‥.
  *
  * Runs in [DictateController.finalizeAndCommit] *before* [JapaneseTextPostProcessor]: the
  * on-device model's chunk-seam spaces are what mark a filler as standing on its own, and the
@@ -71,6 +84,7 @@ object JapaneseFillerPostProcessor {
     private val DOUBLE_STOP = Regex("。{2,}")
     private val COMMA_BEFORE_STOP = Regex("、(?=[。！？])")
     private val MULTI_SPACE = Regex(" {2,}")
+    private val PUNCTUATION_RUN = Regex("[、。]+")
 
     /** [text] with its standing-alone fillers cut, or [text] itself when nothing was cut. */
     fun process(text: String, languageCode: String): String {
@@ -81,10 +95,10 @@ object JapaneseFillerPostProcessor {
             else -> false
         }
         if (!japanese) return text
-        if (FILLERS.none { it in text } && "みたいな" !in text) return text
+        if (FILLERS.none { it in text } && "みたいな" !in text) return collapsePunctuationRuns(text)
         val trailed = cutTrailingMitaina(text)
         val base = trailed ?: text
-        return stripFillers(base) ?: base
+        return collapsePunctuationRuns(stripFillers(base) ?: base)
     }
 
     /** Kana or kanji: what marks a text as Japanese in the first place. */
@@ -189,12 +203,47 @@ object JapaneseFillerPostProcessor {
         return if (head.last() in GODAN_ENDINGS) head + (if (hasStop) "。" else "") else null
     }
 
+    /**
+     * Whether a うん at [index] stands as a whole sentence of its own (fix 1): at the head
+     * of a sentence — the start of the text or right behind 。！？ or a line break, counting
+     * [out] back over any spaces — and closed by its own 。. A うん glued to the word in
+     * front of it ("彼はうん。") is not a sentence head and stays, as does every mention
+     * ("うんと言った").
+     */
+    private fun isStandaloneUnSentence(text: String, index: Int, out: StringBuilder): Boolean {
+        if (!text.startsWith("うん", index)) return false
+        var j = out.length - 1
+        while (j >= 0 && isSpace(out[j])) j--
+        val left = if (j >= 0) out[j] else null
+        if (left != null && left != '。' && left != '！' && left != '？' && left != '\n') return false
+        var next = index + "うん".length
+        while (next < text.length && isSpace(text[next])) next++
+        return next < text.length && text[next] == '。'
+    }
+
     /** [text] with every standing-alone filler cut out, or null when there was none. */
     private fun stripFillers(text: String): String? {
         val out = StringBuilder(text.length)
         var removed = false
         var i = 0
         while (i < text.length) {
+            if (isStandaloneUnSentence(text, i, out)) {
+                removed = true
+                // A space the cut would strand behind a sentence end goes with it:
+                // "分かった。 うん。また明日" cuts to "分かった。また明日", not "分かった。 また明日".
+                while (out.isNotEmpty() && isSpace(out.last()) &&
+                    (out.length == 1 || out[out.length - 2] in "。！？")
+                ) {
+                    out.deleteCharAt(out.length - 1)
+                }
+                i += "うん".length
+                while (i < text.length && isSpace(text[i])) i++
+                i++ // the 。 that closed the うん sentence; isStandaloneUnSentence promised it
+                while (i < text.length && isSpace(text[i])) i++
+                // A line break the cut doubles up collapses to the one already written.
+                if (i < text.length && text[i] == '\n' && out.lastOrNull() == '\n') i++
+                continue
+            }
             val filler = fillerAt(text, i, out.lastOrNull())
             if (filler == null) {
                 out.append(text[i])
@@ -214,6 +263,16 @@ object JapaneseFillerPostProcessor {
         if (!removed) return null
         return tidy(out.toString())
     }
+
+    /**
+     * A run of 、 and 。 squashed into a single mark (fix 2): 。 wins whenever the run
+     * holds one, so "。。" and "。、" and "、。" all become "。", and "、、" becomes "、".
+     * A lone mark is a run of one and comes out as itself. Only 、 and 。 are looked at —
+     * ！, ？ and the leader dots … ‥ never join a run and stay exactly as written. Runs on
+     * every Japanese dictation, after the filler cut (see the class doc).
+     */
+    private fun collapsePunctuationRuns(text: String): String =
+        PUNCTUATION_RUN.replace(text) { match -> if ('。' in match.value) "。" else "、" }
 
     /** The punctuation a cut can leave behind, straightened out. Only ever run after a cut. */
     private fun tidy(text: String): String {
