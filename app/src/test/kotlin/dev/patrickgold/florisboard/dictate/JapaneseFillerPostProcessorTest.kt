@@ -105,8 +105,6 @@ class JapaneseFillerPostProcessorTest : FunSpec({
     test("shapes that are not on the list stay") {
         cut("えっと、待ってください。") shouldBe "えっと、待ってください。"
         cut("えーっと、困った。") shouldBe "えーっと、困った。"
-        cut("なんか、今日は暑い。") shouldBe "なんか、今日は暑い。"
-        cut("うーんと、考え中です。") shouldBe "うーんと、考え中です。"
         cut("なんかねえ、すごいね。") shouldBe "なんかねえ、すごいね。"
     }
 
@@ -138,6 +136,114 @@ class JapaneseFillerPostProcessorTest : FunSpec({
         cut("まるで波が打つみたいな。") shouldBe "まるで波が打つみたいな。"
         cut("学生みたいな人だ。") shouldBe "学生みたいな人だ。"
         cut("みたいな。") shouldBe "みたいな。"
+    }
+
+    test("thinking aloud goes at a sentence head (fix 3)") {
+        cut("何だろう、明日の天気は。") shouldBe "明日の天気は。"
+        cut("なんだろう、たぶん雨だ。") shouldBe "たぶん雨だ。"
+        cut("何だろうな、困ったな。") shouldBe "困ったな。"
+        cut("なんだろうね、誰か来るかな。") shouldBe "誰か来るかな。"
+        cut("何だろう。") shouldBe ""
+        cut("分かった。何だろう。次に行こう。") shouldBe "分かった。次に行こう。"
+    }
+
+    test("thinking aloud stays inside a sentence (fix 3)") {
+        cut("何だろうと思う。") shouldBe "何だろうと思う。"
+        cut("何だろうと彼は言った。") shouldBe "何だろうと彼は言った。"
+        cut("なんだろうか、困った。") shouldBe "なんだろうか、困った。"
+        cut("彼は何だろう、と考えた。") shouldBe "彼は何だろう、と考えた。"
+    }
+
+    test("a standalone ee sentence goes (fix 3)") {
+        cut("ええ。") shouldBe ""
+        cut("分かった。ええ。次です。") shouldBe "分かった。次です。"
+    }
+
+    test("ee stays as an answer or a mention (fix 3)") {
+        cut("ええ、そうですね。") shouldBe "ええ、そうですね。"
+        cut("ええと言った。") shouldBe "ええと言った。"
+        cut("彼はええ。") shouldBe "彼はええ。"
+    }
+
+    test("maa goes in its filler shapes (fix 3)") {
+        cut("まぁ、明日にしよう。") shouldBe "明日にしよう。"
+        cut("まぁ。") shouldBe ""
+        cut("分かった。まぁ。次です。") shouldBe "分かった。次です。"
+    }
+
+    test("maa stays when it accepts or is another word (fix 3)") {
+        cut("まぁいいか。") shouldBe "まぁいいか。"
+        cut("まあまあだね。") shouldBe "まあまあだね。"
+        cut("まぁまぁ、落ち着いて。") shouldBe "まぁまぁ、落ち着いて。"
+    }
+
+    test("toriaezu goes only at a sentence head with its comma (fix 3)") {
+        cut("とりあえず、明日の分をやる。") shouldBe "明日の分をやる。"
+        cut("分かった。とりあえず、進めよう。") shouldBe "分かった。進めよう。"
+        cut("今日はとりあえず進める。") shouldBe "今日はとりあえず進める。"
+        cut("とりあえず明日やる。") shouldBe "とりあえず明日やる。"
+    }
+
+    test("nanka goes in its filler shapes (fix 3)") {
+        cut("なんか、今日は暑い。") shouldBe "今日は暑い。"
+        cut("なんか。") shouldBe ""
+        cut("分かった。なんか。次です。") shouldBe "分かった。次です。"
+    }
+
+    test("nanka stays as the indefinite pronoun (fix 3)") {
+        cut("なんか食べたい。") shouldBe "なんか食べたい。"
+        cut("何か食べたい。") shouldBe "何か食べたい。"
+        cut("今日はなんか、暑い。") shouldBe "今日はなんか、暑い。"
+    }
+
+    test("iya goes in front of another hesitation (fix 3)") {
+        cut("いや。") shouldBe ""
+        cut("いや、うん、そうだね。") shouldBe "そうだね。"
+        cut("いや、まあ、明日にしよう。") shouldBe "まあ、明日にしよう。"
+        cut("いや、えーと、考えます。") shouldBe "考えます。"
+        cut("分かった。いや。次です。") shouldBe "分かった。次です。"
+    }
+
+    test("iya stays when it denies or corrects (fix 3)") {
+        cut("いや、違う。") shouldBe "いや、違う。"
+        cut("いや、それは違う。") shouldBe "いや、それは違う。"
+        cut("いや、明日にしよう。") shouldBe "いや、明日にしよう。"
+        cut("いや、うんと言った。") shouldBe "いや、うんと言った。"
+    }
+
+    test("uunto is a filler of its own (fix 3)") {
+        cut("うーんと、考え中です。") shouldBe "考え中です。"
+        cut("うーんと今日は晴れです。") shouldBe "今日は晴れです。"
+        cut("みんなうーんと唸った。") shouldBe "みんなうーんと唸った。"
+    }
+
+    test("teka takes teiu ka's conditions (fix 3)") {
+        cut("てか、明日の方がいい。") shouldBe "明日の方がいい。"
+        cut("今日は、てか、明日行こう。") shouldBe "今日は、明日行こう。"
+        cut("てかさ、明日行こう。") shouldBe "てかさ、明日行こう。"
+        cut("彼はてか、忙しい。") shouldBe "彼はてか、忙しい。"
+    }
+
+    test("aredana goes as thinking aloud (fix 3)") {
+        cut("あれだな。") shouldBe ""
+        cut("あれだな、明日の件だ。") shouldBe "明日の件だ。"
+        cut("分かった。あれだな。次です。") shouldBe "分かった。次です。"
+        cut("それはあれだな。") shouldBe "それはあれだな。"
+        cut("あれだなと思った。") shouldBe "あれだなと思った。"
+    }
+
+    test("a repeated phrase collapses to its first copy (fix 3)") {
+        cut("文章を作るにあたって、文章を作るにあたって、次が大事です。") shouldBe "文章を作るにあたって、次が大事です。"
+        cut("彼は学校へ行く。彼は学校へ行く。") shouldBe "彼は学校へ行く。"
+        cut("テストです。テストです。テストです。") shouldBe "テストです。"
+        cut("買い物に行く、買い物に行く、買い物に行く、次は野菜だ。") shouldBe "買い物に行く、次は野菜だ。"
+    }
+
+    test("short or partial repeats stay (fix 3)") {
+        cut("すごい、すごい。") shouldBe "すごい、すごい。"
+        cut("やばいやばい。") shouldBe "やばいやばい。"
+        cut("今日は寒い。明日も寒い。") shouldBe "今日は寒い。明日も寒い。"
+        cut("同じ言、同じ言葉です。") shouldBe "同じ言、同じ言葉です。"
     }
 
     test("only Japanese dictations are touched") {
