@@ -2464,6 +2464,8 @@
     <string name="dictate__paragraph_split_value" comment="Slider value label: after how many words a paragraph break may start. {n} is the word count">After {n} words</string>
     <string name="dictate__drop_final_full_stop_title" comment="Setting: leave the full stop off the end of a dictation that is a single sentence (issue #468). Full stop = the sentence-ending period">Leave off the final full stop</string>
     <string name="dictate__drop_final_full_stop_summary" comment="Summary for the final-full-stop setting: it only applies to a dictation of one sentence; with several sentences every punctuation mark stays">Only when a dictation is a single sentence; several sentences keep every mark</string>
+    <string name="dictate__remove_fillers_title" comment="Setting: cut the Japanese filler words out of a finished dictation (fork customization #11)">Remove filler words</string>
+    <string name="dictate__remove_fillers_summary" comment="Summary for the filler-removal setting: names the Japanese fillers it cuts">Cuts the Japanese fillers えーと, うーん, なんかね, えー, うん, ま, ていうか and みたいな out of the finished text</string>
     <string name="dictate__seam_case_title" comment="Setting (issue #476): the first letter of a dictation is written small or as a capital to fit where it lands in the text — speech services capitalise every dictation as if it began a sentence">Match the first letter to the sentence</string>
     <string name="dictate__seam_case_summary" comment="Summary for the first-letter setting: small when the dictation goes into the middle of a sentence, a capital after a sentence ends">Lower case in the middle of a sentence, a capital after its end</string>
 
