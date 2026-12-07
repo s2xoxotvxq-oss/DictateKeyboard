@@ -1491,6 +1491,8 @@
     <string name="dictate__seam_case_title">最初の文字を文に合わせる</string>
     <string name="dictate__seam_case_summary">文の途中では小文字、文の終わりの後は大文字</string>
     <string name="dictate__drop_final_full_stop_summary">音声入力が1文だけのときに限ります。複数の文では句読点をすべて残します</string>
+    <string name="dictate__remove_fillers_title">フィラーをカットする</string>
+    <string name="dictate__remove_fillers_summary">変換後の文章から「えーと」「うーん」「なんかね」「えー」「うん」「ま」「ていうか」「みたいな」を取り除きます</string>
     <string name="dictate__realtime_title">リアルタイム文字起こし</string>
     <string name="dictate__realtime_summary">対応するプロバイダーで、停止後ではなく話しながら文字起こしします。</string>
     <string name="dictate__realtime_mode_off">オフ</string>
