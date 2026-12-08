@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.ModelTraining
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Vibration
@@ -461,6 +462,18 @@ fun DictateFormattingScreen() = FlorisScreen {
         // edited like. The words are cut by the filler cut, whose switch stays on the output
         // screen with the other output transforms — this row only holds the list.
         CustomFillersSection(prefs.dictate.customFillers)
+        // Correction learning (fork customization #16): the one switch for learning from
+        // hand fixes, beside the two lists it writes into — a corrected word lands in the
+        // custom words above, a deleted word in the words to cut. Its own switch rather
+        // than a share of either list's, because learning is a behaviour of its own: the
+        // lists stay fully usable by hand with it off.
+        SwitchPreference(
+            prefs.dictate.autoLearnCorrections,
+            icon = Icons.Default.School,
+            modifier = Modifier.settingsSearchAnchor("dictate__auto_learn_title"),
+            title = stringRes(R.string.dictate__auto_learn_title),
+            summary = stringRes(R.string.dictate__auto_learn_summary),
+        )
         Preference(
             icon = Icons.Default.SwapHoriz,
             modifier = Modifier.settingsSearchAnchor("dictate__mappings_title"),
