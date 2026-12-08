@@ -96,7 +96,6 @@ class JapaneseFillerPostProcessorTest : FunSpec({
         cut("うんうん、そうだね。") shouldBe "うんうん、そうだね。"
         cut("彼はうんと頷いた。") shouldBe "彼はうんと頷いた。"
         cut("そのままにしておいて。") shouldBe "そのままにしておいて。"
-        cut("ま、") shouldBe "ま、" // nothing behind it
         cut("ていうかさ、明日行こう。") shouldBe "ていうかさ、明日行こう。"
         cut("彼はていうか、忙しい。") shouldBe "彼はていうか、忙しい。"
     }
@@ -254,7 +253,6 @@ class JapaneseFillerPostProcessorTest : FunSpec({
     }
 
     test("a chain with nothing real behind it stays (fix 4)") {
-        cut("ええ、いや、まあ、っていうか。") shouldBe "ええ、いや、まあ、っていうか。"
         cut("うーん、いや、明日にしよう。") shouldBe "いや、明日にしよう。"
     }
 
@@ -293,6 +291,73 @@ class JapaneseFillerPostProcessorTest : FunSpec({
         cut("分かった。あれやな。次です。") shouldBe "分かった。次です。"
         cut("それはあれやな。") shouldBe "それはあれやな。"
         cut("あれやなと思った。") shouldBe "あれやなと思った。"
+    }
+
+    test("ano goes in its filler shapes (fix 5)") {
+        cut("あの、今日は寒いです。") shouldBe "今日は寒いです。"
+        cut("分かった。あの、明日の件です。") shouldBe "分かった。明日の件です。"
+        cut("あの。") shouldBe ""
+        cut("分かった。あの。次です。") shouldBe "分かった。次です。"
+    }
+
+    test("ano joins a chain and can close one (fix 5)") {
+        cut("あの、えーと、始めます。") shouldBe "始めます。"
+        cut("えーと、あの、今日は暑い。") shouldBe "今日は暑い。"
+    }
+
+    test("ano stays when it points at something (fix 5)") {
+        cut("あの人にもう一度聞いた。") shouldBe "あの人にもう一度聞いた。"
+        cut("あの時、雨が降っていた。") shouldBe "あの時、雨が降っていた。"
+        cut("あの頃は良かった。") shouldBe "あの頃は良かった。"
+        cut("今日は、あの、明日の件だ。") shouldBe "今日は、あの、明日の件だ。" // not a sentence head
+        cut("あのね、今日は暑い。") shouldBe "あのね、今日は暑い。"
+    }
+
+    test("a dictation of nothing but fillers goes (fix 6)") {
+        cut("まぁ、まあ、") shouldBe ""
+        cut("ええ、いや、まあ、っていうか。") shouldBe ""
+        cut("ま、") shouldBe ""
+        cut("あの、") shouldBe ""
+        cut("うん。まあ、") shouldBe ""
+        cut("ま。") shouldBe "ま。" // no 、-closed token: fix 4's keep stands
+    }
+
+    test("a filler-only tail behind a finished statement goes (fix 6)") {
+        cut("今日は終わりました。まあ、") shouldBe "今日は終わりました。"
+        cut("文章のつながりも大事です。ええ、いや、まあ。") shouldBe "文章のつながりも大事です。"
+        cut("分かった。うん、") shouldBe "分かった。"
+    }
+
+    test("a fragment sentence at a head goes whole (fix 6)") {
+        cut("ええ、いや。次です。") shouldBe "次です。"
+        cut("分かった。うん、ええ。また明日。") shouldBe "分かった。また明日。"
+    }
+
+    test("aredane and areka take aredana's conditions (fix 6)") {
+        cut("あれだね。") shouldBe ""
+        cut("あれだね、明日の件だ。") shouldBe "明日の件だ。"
+        cut("分かった。あれだね。次です。") shouldBe "分かった。次です。"
+        cut("それはあれだね。") shouldBe "それはあれだね。"
+        cut("あれだねと思った。") shouldBe "あれだねと思った。"
+        cut("あれか。") shouldBe ""
+        cut("あれか、明日の件だ。") shouldBe "明日の件だ。"
+        cut("分かった。あれか。次です。") shouldBe "分かった。次です。"
+        cut("それはあれか。") shouldBe "それはあれか。"
+        cut("あれかと思った。") shouldBe "あれかと思った。"
+        cut("あれから始める。") shouldBe "あれから始める。"
+    }
+
+    test("sokka goes as a sentence of its own and as a trailing closer (fix 6)") {
+        cut("そっか。") shouldBe ""
+        cut("分かった。そっか。次です。") shouldBe "分かった。次です。"
+        cut("今日は暑いね、そっか。") shouldBe "今日は暑いね。"
+        cut("なるほど。そっか。") shouldBe "なるほど。"
+    }
+
+    test("sokka stays in reports and other shapes (fix 6)") {
+        cut("そっかと言った。") shouldBe "そっかと言った。"
+        cut("彼はそっか。") shouldBe "彼はそっか。"
+        cut("そっか、今日は暑い。") shouldBe "そっか、今日は暑い。" // a head with 、 is not a named shape
     }
 
     test("only Japanese dictations are touched") {
