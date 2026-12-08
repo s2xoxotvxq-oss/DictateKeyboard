@@ -11,8 +11,11 @@
 package dev.patrickgold.florisboard.dictate.provider
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
@@ -72,6 +75,15 @@ class OpenAiCompatibleClient(
 ) : LlmProvider, TranscriptionProvider {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+    /**
+     * Background work that has to outlive the call that started it. Used for the Soniox cleanup
+     * deletes (customization #14): they are launched from here so returning the transcript to the
+     * caller no longer waits for the two DELETE round trips, while the deletes themselves still
+     * always run. A supervisor job keeps a failed delete from taking anything else down (the
+     * deletes are best-effort and ignore their own failures anyway).
+     */
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client: OkHttpClient by lazy {
         sharedClientFor(
             HttpClientKey(
@@ -573,8 +585,11 @@ class OpenAiCompatibleClient(
      *   3. poll `GET /transcriptions/{id}` until `status == completed` (or `error`)
      *   4. fetch `GET /transcriptions/{id}/transcript` → the assembled `text`
      * The uploaded file and the transcription are deleted afterwards (best-effort) because Soniox caps the
-     * number of stored files/transcriptions per organization. [onRetry] only covers transient per-request
-     * network retries; the polling itself is normal operation and does not report a retry.
+     * number of stored files/transcriptions per organization. The deletes are only scheduled from the
+     * `finally` below and run in the background ([cleanupScope]), so the caller gets the transcript (or
+     * the error) without waiting for the two DELETE round trips first (customization #14). [onRetry] only
+     * covers transient per-request network retries; the polling itself is normal operation and does not
+     * report a retry.
      */
     private suspend fun transcribeSonioxAsync(
         request: TranscriptionRequest,
@@ -671,9 +686,16 @@ class OpenAiCompatibleClient(
             )
             return TranscriptionResult(transcript.text.trim())
         } finally {
-            // Best-effort cleanup so we don't pile up against Soniox's stored-object limits.
-            transcriptionId?.let { sonioxDelete(base + "transcriptions/" + it) }
-            sonioxDelete(base + "files/" + fileId)
+            // Best-effort cleanup so we don't pile up against Soniox's stored-object limits. The
+            // deletes are launched in the background instead of being awaited here: the result (or
+            // the error) reaches the caller first and the two DELETE round trips happen afterwards
+            // (customization #14). This block still runs on every path — success, error and
+            // cancellation — so the cleanup is always scheduled exactly as before.
+            val completedTranscriptionId = transcriptionId
+            cleanupScope.launch {
+                completedTranscriptionId?.let { sonioxDelete(base + "transcriptions/" + it) }
+                sonioxDelete(base + "files/" + fileId)
+            }
         }
     }
 
