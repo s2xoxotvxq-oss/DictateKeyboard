@@ -219,6 +219,9 @@ object SettingsSearchIndex {
         // Hand-added (fork customization #15): the words-to-cut list lives on the formatting
         // screen, under the custom-words list.
         SettingsSearchEntry(R.string.dictate__custom_fillers_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__custom_fillers_title"),
+        // Hand-added (fork customization #16): the correction-learning switch lives on
+        // the formatting screen, under the two lists it writes into.
+        SettingsSearchEntry(R.string.dictate__auto_learn_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__auto_learn_title"),
         SettingsSearchEntry(R.string.dictate__mappings_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__mappings_title"),
         SettingsSearchEntry(R.string.dictate__push_to_talk_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__push_to_talk_title"),
         SettingsSearchEntry(R.string.dictate__realtime_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__realtime_title"),
