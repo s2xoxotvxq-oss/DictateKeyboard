@@ -500,6 +500,15 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "dictate__remove_fillers",
             default = true,
         )
+        // Words the owner registers himself to be cut like the strict built-in fillers
+        // (fork customization #15, see JapaneseFillerPostProcessor). Comma- or
+        // newline-separated, the same format as customWords below; empty = the built-in
+        // list only. Only read while removeFillers is on — the switch above governs the
+        // whole cut, registered words included.
+        val customFillers = string(
+            key = "dictate__custom_fillers",
+            default = "",
+        )
         // Case a dictation's first letter for where it lands (issue #476): small in the middle of a sentence,
         // where the dictionaries write the word small; a capital after a sentence end. On by default — a
         // provider capitalises every utterance, and in the middle of a sentence that is nearly always wrong.
