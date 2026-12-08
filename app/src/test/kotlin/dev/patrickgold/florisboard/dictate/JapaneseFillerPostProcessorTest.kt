@@ -17,6 +17,9 @@ class JapaneseFillerPostProcessorTest : FunSpec({
 
     fun cut(text: String) = JapaneseFillerPostProcessor.process(text, "ja")
 
+    fun cutCustom(text: String, vararg words: String) =
+        JapaneseFillerPostProcessor.process(text, "ja", words.toList())
+
     test("a filler at the start goes, with its comma") {
         cut("えーと、今日は寒いです。") shouldBe "今日は寒いです。"
         cut("うーん、どうしようか。") shouldBe "どうしようか。"
@@ -358,6 +361,46 @@ class JapaneseFillerPostProcessorTest : FunSpec({
         cut("そっかと言った。") shouldBe "そっかと言った。"
         cut("彼はそっか。") shouldBe "彼はそっか。"
         cut("そっか、今日は暑い。") shouldBe "そっか、今日は暑い。" // a head with 、 is not a named shape
+    }
+
+    test("a registered word goes in the strict shapes (customization #15)") {
+        cutCustom("なんだっけ、今日は暑い。", "なんだっけ") shouldBe "今日は暑い。"
+        cutCustom("分かった。なんだっけ、明日の件だ。", "なんだっけ") shouldBe "分かった。明日の件だ。"
+        cutCustom("なんだっけ。", "なんだっけ") shouldBe ""
+        cutCustom("分かった。なんだっけ。次です。", "なんだっけ") shouldBe "分かった。次です。"
+    }
+
+    test("a registered word stays when it is part of the sentence (customization #15)") {
+        cutCustom("なんだっけと言った。", "なんだっけ") shouldBe "なんだっけと言った。"
+        cutCustom("なんだっけの歌を歌った。", "なんだっけ") shouldBe "なんだっけの歌を歌った。"
+        cutCustom("今日は、なんだっけ、明日の件だ。", "なんだっけ") shouldBe "今日は、なんだっけ、明日の件だ。" // not a sentence head
+        cutCustom("彼はなんだっけ。", "なんだっけ") shouldBe "彼はなんだっけ。"
+    }
+
+    test("an unregistered word is not a filler (customization #15)") {
+        cut("なんだっけ、今日は暑い。") shouldBe "なんだっけ、今日は暑い。"
+        cut("なんだっけ。") shouldBe "なんだっけ。"
+        cutCustom("なんだっけ、今日は暑い。") shouldBe "なんだっけ、今日は暑い。"
+    }
+
+    test("a registered word joins a chain and can close one (customization #15)") {
+        cutCustom("えーと、なんだっけ、始めます。", "なんだっけ") shouldBe "始めます。"
+        cutCustom("うーん、なんだっけ、今日は暑い。", "なんだっけ") shouldBe "今日は暑い。"
+        cutCustom("まあ、なんだっけ、", "なんだっけ") shouldBe ""
+    }
+
+    test("the longest registered word wins (customization #15)") {
+        cutCustom("それでね、行こう。", "それで", "それでね") shouldBe "行こう。"
+        cutCustom("それで、行こう。", "それで", "それでね") shouldBe "行こう。"
+    }
+
+    test("registering a built-in word changes nothing (customization #15)") {
+        cutCustom("えーと今日は晴れです。", "えーと") shouldBe "今日は晴れです。"
+        cutCustom("うん。", "うん") shouldBe ""
+    }
+
+    test("an entry holding punctuation never matches (customization #15)") {
+        cutCustom("なんだっけ、今日は暑い。", "なんだっけ、") shouldBe "なんだっけ、今日は暑い。"
     }
 
     test("only Japanese dictations are touched") {
