@@ -178,6 +178,21 @@ package dev.patrickgold.florisboard.dictate
  * whitespace or punctuation is ignored, because no shape in this file could ever match
  * it. With no words registered the cut is exactly the built-in one.
  *
+ * Fix 1 of #15 widens the registered words only (the built-ins are untouched): whether
+ * a hesitation carries its own 、 is the speech model's call, so a registered word at
+ * a sentence head now goes even without the 、, as long as real text stands behind it.
+ * One guard keeps the grammar safe: when what follows the word (behind its 、 when it
+ * has one) opens with a grammatical continuation of it — という, a particle, a copula
+ * or verb ending, see [CONTINUATIONS] — the word is part of the sentence and stays,
+ * in the 、 shape and the comma-less shape alike; the same guard holds a chain that
+ * closes on a registered word. The demonstratives その, この, あの and どの never
+ * take the comma-less shape at all: they glue straight onto their noun, so cutting
+ * them there would break the sentence ("その本は高い" keeps its その); their 、
+ * shape and their sentence-of-their-own shape are unchanged. A registered word that
+ * is not a demonstrative takes the comma-less cut even in front of a noun — "その"
+ * style protection is deliberately limited to the four demonstratives, and any other
+ * word the owner registers is cut as registered.
+ *
  * Runs in [DictateController.finalizeAndCommit] *before* [JapaneseTextPostProcessor]: the
  * on-device model's chunk-seam spaces are what mark a filler as standing on its own, and the
  * Japanese cleanup would glue "今日は えーと 次" into "今日はえーと次" and hide it. The
@@ -227,6 +242,25 @@ object JapaneseFillerPostProcessor {
      * right behind them they stop being hesitations — いや denies, ええ answers.
      */
     private val CHAIN_SOFT_TOKENS = setOf("ええ", "いや")
+
+    /**
+     * What can grammatically continue a word (fix 1 of #15): quotatives, particles,
+     * copulas and verb endings, longest first so という wins over と and だった over
+     * だ. A registered word with one of these right behind it (behind its 、 when it
+     * has one) is part of the sentence, not a hesitation, and stays.
+     */
+    private val CONTINUATIONS = listOf(
+        "という", "だった", "けれど",
+        "から", "まで", "より", "です", "ます", "する", "した", "して", "たら", "ても", "でも", "けど", "ので", "のに", "って",
+        "が", "は", "を", "に", "へ", "と", "の", "だ", "し", "な", "ね", "よ", "か", "も", "や", "で", "ば",
+    )
+
+    /**
+     * The demonstratives (fix 1 of #15): they glue straight onto their noun, so the
+     * comma-less sentence-head cut never applies to them. あの is a built-in strict
+     * filler and can never be a registered word; it is listed so the rule reads whole.
+     */
+    private val DEMONSTRATIVES = setOf("その", "この", "あの", "どの")
 
     /** The word lists one [process] call works with; see [vocabularyFor]. */
     private class Vocabulary(
@@ -339,15 +373,24 @@ object JapaneseFillerPostProcessor {
         c == null || isSpace(c) || c == '\n' || c == '\t' || c in PUNCTUATION
 
     /**
-     * The filler starting at [index], or null when none stands there on its own. [before] is
-     * what the output already ends in — the effective left neighbour, which is what counts
-     * when an earlier cut took the original neighbour (a 、) with it.
+     * The filler starting at [index], or null when none stands there on its own. The
+     * output built so far ([out]) supplies the effective left neighbour — what counts
+     * when an earlier cut took the original neighbour (a 、) with it — and the
+     * sentence-head judgement the registered words' placement needs.
      */
-    private fun fillerAt(text: String, index: Int, before: Char?, vocab: Vocabulary): String? {
+    private fun fillerAt(text: String, index: Int, out: StringBuilder, vocab: Vocabulary): String? {
+        val before = out.lastOrNull()
         for (filler in vocab.fillers) {
             if (!text.startsWith(filler, index)) continue
             if (filler in vocab.strictFillers) {
-                if (isStrictlyPlaced(text, index, filler, before)) return filler
+                // A registered word answers to isExtraPlaced (fix 1 of #15); the
+                // built-in strict fillers keep isStrictlyPlaced, unchanged.
+                val placed = if (filler in vocab.extras) {
+                    isExtraPlaced(text, index, filler, out, vocab)
+                } else {
+                    isStrictlyPlaced(text, index, filler, before)
+                }
+                if (placed) return filler
                 continue
             }
             if (!isBoundary(before)) continue
@@ -403,6 +446,35 @@ object JapaneseFillerPostProcessor {
         if (next >= text.length) return false
         val head = text[next]
         return isJapaneseLetter(head) || head.isLetterOrDigit() || head == '「' || head == '『'
+    }
+
+    /** Whether a grammatical continuation of a word (see [CONTINUATIONS]) opens at [index]. */
+    private fun startsWithContinuation(text: String, index: Int): Boolean =
+        CONTINUATIONS.any { text.startsWith(it, index) }
+
+    /**
+     * Whether a registered word (fix 1 of #15) stands at [index] in a shape that is
+     * cut: at a sentence head, with real text behind it — behind its own 、 when it
+     * has one, or straight behind the word when it has none, because whether a
+     * hesitation carries a 、 is the speech model's call, not the speaker's. Two
+     * keeps: what follows may not open with a grammatical continuation of the word
+     * ([CONTINUATIONS]) — "いやさあという言葉がある" names the word, it does not
+     * hesitate with it — and the comma-less shape never applies to the
+     * demonstratives ([DEMONSTRATIVES]), which glue onto their noun.
+     */
+    private fun isExtraPlaced(text: String, index: Int, word: String, out: StringBuilder, vocab: Vocabulary): Boolean {
+        if (!isSentenceHead(out)) return false
+        var next = index + word.length
+        while (next < text.length && isSpace(text[next])) next++
+        if (next < text.length && text[next] == '、') {
+            next++
+            while (next < text.length && isSpace(text[next])) next++
+        } else if (word in DEMONSTRATIVES) {
+            return false
+        }
+        if (next >= text.length) return false
+        if (startsWithContinuation(text, next)) return false
+        return isRealTextStart(text, next, vocab)
     }
 
     /**
@@ -602,14 +674,21 @@ object JapaneseFillerPostProcessor {
             elements.removeAt(elements.lastIndex)
         }
         if (elements.isNotEmpty()) {
-            val (_, lastMark, sepEnd) = elements.last()
+            val (lastToken, lastMark, sepEnd) = elements.last()
             var r = sepEnd
             if (lastMark == '。') {
                 while (r < text.length && (isSpace(text[r]) || text[r] == '\n')) r++
             } else {
                 while (r < text.length && isSpace(text[r])) r++
             }
-            if (isRealTextStart(text, r, vocab)) return sepEnd - index
+            if (isRealTextStart(text, r, vocab)) {
+                // Fix 1 of #15: a chain closing on a registered word keeps that
+                // word — and with it the chain — when the text behind its 、 is a
+                // grammatical continuation of it, exactly as in isExtraPlaced.
+                val guarded = lastMark == '、' && lastToken in vocab.extras &&
+                    startsWithContinuation(text, r)
+                if (!guarded) return sepEnd - index
+            }
         }
         // Fix 6: the chain trails out the end of the text behind real text.
         val hasRealBefore = out.any { isJapaneseLetter(it) || it.isLetterOrDigit() }
@@ -727,7 +806,7 @@ object JapaneseFillerPostProcessor {
                 while (i < text.length && isSpace(text[i])) i++
                 continue
             }
-            val filler = fillerAt(text, i, out.lastOrNull(), vocab)
+            val filler = fillerAt(text, i, out, vocab)
             if (filler == null) {
                 out.append(text[i])
                 i++
