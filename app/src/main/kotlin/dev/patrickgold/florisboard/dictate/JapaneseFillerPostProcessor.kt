@@ -167,6 +167,17 @@ package dev.patrickgold.florisboard.dictate
  *   sentence-head "そっか、" — the owner named only the sentence of its own
  *   and the closer.
  *
+ * Customization #15 lets the owner register words of his own (the `dictate__custom_fillers`
+ * preference, edited next to the custom-words list). A registered word is treated exactly
+ * like a strict built-in: it is cut at a sentence head with its own 、 and real text
+ * behind it, and as a sentence of its own ("なんだっけ。"); inside a sentence — glued to
+ * a noun, quoted, reported — it is part of the writing and stays. Registered words are
+ * also ordinary chain members and may close a chain: they never answer or deny, so the
+ * soft-token hand-back does not apply to them. A word the built-in lists already know
+ * keeps its built-in behaviour — registering it changes nothing — and an entry holding
+ * whitespace or punctuation is ignored, because no shape in this file could ever match
+ * it. With no words registered the cut is exactly the built-in one.
+ *
  * Runs in [DictateController.finalizeAndCommit] *before* [JapaneseTextPostProcessor]: the
  * on-device model's chunk-seam spaces are what mark a filler as standing on its own, and the
  * Japanese cleanup would glue "今日は えーと 次" into "今日はえーと次" and hide it. The
@@ -217,6 +228,59 @@ object JapaneseFillerPostProcessor {
      */
     private val CHAIN_SOFT_TOKENS = setOf("ええ", "いや")
 
+    /** The word lists one [process] call works with; see [vocabularyFor]. */
+    private class Vocabulary(
+        /** The registered words that take part, longest first. Empty for the built-in cut. */
+        val extras: List<String>,
+        val fillers: List<String>,
+        val strictFillers: Set<String>,
+        val standaloneWords: List<String>,
+        val chainTokens: List<String>,
+        val iyaFollowers: List<String>,
+    )
+
+    /** The built-in lists on their own, exactly as declared above: the no-registration cut. */
+    private val BUILTIN_VOCABULARY = Vocabulary(
+        extras = emptyList(),
+        fillers = FILLERS,
+        strictFillers = STRICT_FILLERS,
+        standaloneWords = STANDALONE_WORDS,
+        chainTokens = CHAIN_TOKENS,
+        iyaFollowers = IYA_FOLLOWERS,
+    )
+
+    /**
+     * The lists for one call: the built-ins, plus the owner's registered words
+     * (customization #15) merged into every list a strict built-in sits on, longest first
+     * like the lists they join — so a registered それでね wins over a registered それで.
+     * With nothing usable registered this is [BUILTIN_VOCABULARY] itself, so an empty
+     * registration is the built-in cut in every byte.
+     *
+     * A registered word is usable when a shape in this file could ever match it. An entry
+     * the built-in lists already know is dropped: it keeps its built-in behaviour, so
+     * registering えーと does not demote it to the strict shapes. An entry holding
+     * whitespace or punctuation is dropped too: the shapes here lean on marks and spaces
+     * as boundaries, so such an entry could never stand in one, and letting it into the
+     * lists would only risk it matching across a boundary.
+     */
+    private fun vocabularyFor(customFillers: List<String>): Vocabulary {
+        val extras = customFillers.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .filter { word -> word.none { isSpace(it) || it in PUNCTUATION } }
+            .filter { it !in FILLERS && it !in STANDALONE_WORDS && it !in CHAIN_TOKENS }
+            .distinct()
+            .sortedByDescending { it.length }
+        if (extras.isEmpty()) return BUILTIN_VOCABULARY
+        return Vocabulary(
+            extras = extras,
+            fillers = (FILLERS + extras).sortedByDescending { it.length },
+            strictFillers = STRICT_FILLERS + extras,
+            standaloneWords = (STANDALONE_WORDS + extras).sortedByDescending { it.length },
+            chainTokens = (CHAIN_TOKENS + extras).sortedByDescending { it.length },
+            iyaFollowers = (IYA_FOLLOWERS + extras).sortedByDescending { it.length },
+        )
+    }
+
     /** The godan verb endings: what a complete statement can end in in front of みたいな. */
     private const val GODAN_ENDINGS = "うくぐすつぬぶむ"
 
@@ -233,7 +297,15 @@ object JapaneseFillerPostProcessor {
     private const val MAX_SEPARATOR_RUN = 4
 
     /** [text] with its standing-alone fillers cut, or [text] itself when nothing was cut. */
-    fun process(text: String, languageCode: String): String {
+    fun process(text: String, languageCode: String): String =
+        process(text, languageCode, emptyList())
+
+    /**
+     * [text] with its fillers cut, the owner's registered [customFillers] (customization
+     * #15) counting as strict fillers of their own. An empty list is the built-in cut,
+     * unchanged in every byte.
+     */
+    fun process(text: String, languageCode: String, customFillers: List<String>): String {
         if (text.isEmpty()) return text
         val japanese = when (languageCode) {
             "ja" -> true
@@ -241,12 +313,13 @@ object JapaneseFillerPostProcessor {
             else -> false
         }
         if (!japanese) return text
-        val anyFiller = FILLERS.any { it in text } || "みたいな" in text ||
-            STANDALONE_WORDS.any { it in text }
+        val vocab = vocabularyFor(customFillers)
+        val anyFiller = vocab.fillers.any { it in text } || "みたいな" in text ||
+            vocab.standaloneWords.any { it in text }
         val base = if (anyFiller) {
             val trailed = cutTrailingMitaina(text)
             val settled = trailed ?: text
-            stripFillers(settled) ?: settled
+            stripFillers(settled, vocab) ?: settled
         } else {
             text
         }
@@ -270,10 +343,10 @@ object JapaneseFillerPostProcessor {
      * what the output already ends in — the effective left neighbour, which is what counts
      * when an earlier cut took the original neighbour (a 、) with it.
      */
-    private fun fillerAt(text: String, index: Int, before: Char?): String? {
-        for (filler in FILLERS) {
+    private fun fillerAt(text: String, index: Int, before: Char?, vocab: Vocabulary): String? {
+        for (filler in vocab.fillers) {
             if (!text.startsWith(filler, index)) continue
-            if (filler in STRICT_FILLERS) {
+            if (filler in vocab.strictFillers) {
                 if (isStrictlyPlaced(text, index, filler, before)) return filler
                 continue
             }
@@ -370,8 +443,13 @@ object JapaneseFillerPostProcessor {
      * it ("彼はうん。") is not a sentence head and stays, as does every mention
      * ("うんと言った", "ええと言った").
      */
-    private fun standaloneWordAt(text: String, index: Int, out: StringBuilder): String? {
-        for (word in STANDALONE_WORDS) {
+    private fun standaloneWordAt(
+        text: String,
+        index: Int,
+        out: StringBuilder,
+        vocab: Vocabulary,
+    ): String? {
+        for (word in vocab.standaloneWords) {
             if (isStandaloneSentence(text, index, out, word)) return word
         }
         return null
@@ -401,7 +479,7 @@ object JapaneseFillerPostProcessor {
      * いや that denies or corrects ("いや、違う", "いや、それは") is never followed by a
      * hesitation and stays as well.
      */
-    private fun iyaCutLength(text: String, index: Int, out: StringBuilder): Int {
+    private fun iyaCutLength(text: String, index: Int, out: StringBuilder, vocab: Vocabulary): Int {
         if (!text.startsWith("いや", index)) return 0
         if (!isSentenceHead(out)) return 0
         var next = index + "いや".length
@@ -410,7 +488,7 @@ object JapaneseFillerPostProcessor {
             next++
             while (next < text.length && isSpace(text[next])) next++
         }
-        for (token in IYA_FOLLOWERS) {
+        for (token in vocab.iyaFollowers) {
             if (!text.startsWith(token, next)) continue
             var after = next + token.length
             while (after < text.length && isSpace(text[after])) after++
@@ -429,8 +507,8 @@ object JapaneseFillerPostProcessor {
      * plain members' grow-into-something-else followers (えー in front of っ, なんかね
      * in front of え) fail the same way, so no separate guard is needed here.
      */
-    private fun chainTokenAt(text: String, index: Int): String? {
-        for (token in CHAIN_TOKENS) {
+    private fun chainTokenAt(text: String, index: Int, vocab: Vocabulary): String? {
+        for (token in vocab.chainTokens) {
             if (!text.startsWith(token, index)) continue
             var q = index + token.length
             while (q < text.length && isSpace(text[q])) q++
@@ -440,11 +518,11 @@ object JapaneseFillerPostProcessor {
     }
 
     /** Whether real text — not another filler token — starts at [index]. */
-    private fun isRealTextStart(text: String, index: Int): Boolean {
+    private fun isRealTextStart(text: String, index: Int, vocab: Vocabulary): Boolean {
         if (index >= text.length) return false
         val c = text[index]
         if (!isJapaneseLetter(c) && !c.isLetterOrDigit() && c != '「' && c != '『') return false
-        return chainTokenAt(text, index) == null
+        return chainTokenAt(text, index, vocab) == null
     }
 
     /** Whether nothing but spaces and sentence marks stands in [text] from [from] on. */
@@ -467,13 +545,13 @@ object JapaneseFillerPostProcessor {
      * token — so fix 4's keep for that shape stands; a lone standalone word
      * ("うん。") needs no help from here either, the standalone cut takes it.
      */
-    private fun isAllFiller(text: String): Boolean {
+    private fun isAllFiller(text: String, vocab: Vocabulary): Boolean {
         var p = 0
         var sawCommaClosed = false
         while (true) {
             while (p < text.length && (isSpace(text[p]) || text[p] == '\n' || text[p] == '\t')) p++
             if (p >= text.length) return sawCommaClosed
-            val token = chainTokenAt(text, p) ?: return false
+            val token = chainTokenAt(text, p, vocab) ?: return false
             p += token.length
             while (p < text.length && isSpace(text[p])) p++
             if (p >= text.length || (text[p] != '、' && text[p] != '。')) return false
@@ -501,12 +579,12 @@ object JapaneseFillerPostProcessor {
      * real on either side stays here; [isAllFiller] judges that case for the
      * text as a whole.
      */
-    private fun chainCutLength(text: String, index: Int, out: StringBuilder): Int {
+    private fun chainCutLength(text: String, index: Int, out: StringBuilder, vocab: Vocabulary): Int {
         if (!isSentenceHead(out)) return 0
         val parsed = mutableListOf<Triple<String, Char, Int>>()
         var p = index
         while (true) {
-            val token = chainTokenAt(text, p) ?: break
+            val token = chainTokenAt(text, p, vocab) ?: break
             var q = p + token.length
             while (q < text.length && isSpace(text[q])) q++
             val mark = text[q] // chainTokenAt promised a 、 or 。 here
@@ -531,7 +609,7 @@ object JapaneseFillerPostProcessor {
             } else {
                 while (r < text.length && isSpace(text[r])) r++
             }
-            if (isRealTextStart(text, r)) return sepEnd - index
+            if (isRealTextStart(text, r, vocab)) return sepEnd - index
         }
         // Fix 6: the chain trails out the end of the text behind real text.
         val hasRealBefore = out.any { isJapaneseLetter(it) || it.isLetterOrDigit() }
@@ -586,14 +664,14 @@ object JapaneseFillerPostProcessor {
     }
 
     /** [text] with every standing-alone filler cut out, or null when there was none. */
-    private fun stripFillers(text: String): String? {
+    private fun stripFillers(text: String, vocab: Vocabulary): String? {
         // Fix 6: a dictation of nothing but fillers has nothing to keep.
-        if (isAllFiller(text)) return ""
+        if (isAllFiller(text, vocab)) return ""
         val out = StringBuilder(text.length)
         var removed = false
         var i = 0
         while (i < text.length) {
-            val chain = chainCutLength(text, i, out)
+            val chain = chainCutLength(text, i, out, vocab)
             if (chain > 0) {
                 removed = true
                 // The same space cleanup as the standalone cut below: a space the cut
@@ -609,7 +687,7 @@ object JapaneseFillerPostProcessor {
                 if (i < text.length && text[i] == '\n' && out.lastOrNull() == '\n') i++
                 continue
             }
-            val standalone = standaloneWordAt(text, i, out)
+            val standalone = standaloneWordAt(text, i, out, vocab)
             if (standalone != null) {
                 removed = true
                 // A space the cut would strand behind a sentence end goes with it:
@@ -627,7 +705,7 @@ object JapaneseFillerPostProcessor {
                 if (i < text.length && text[i] == '\n' && out.lastOrNull() == '\n') i++
                 continue
             }
-            val iyaSkip = iyaCutLength(text, i, out)
+            val iyaSkip = iyaCutLength(text, i, out, vocab)
             if (iyaSkip > 0) {
                 removed = true
                 i += iyaSkip
@@ -649,7 +727,7 @@ object JapaneseFillerPostProcessor {
                 while (i < text.length && isSpace(text[i])) i++
                 continue
             }
-            val filler = fillerAt(text, i, out.lastOrNull())
+            val filler = fillerAt(text, i, out.lastOrNull(), vocab)
             if (filler == null) {
                 out.append(text[i])
                 i++
