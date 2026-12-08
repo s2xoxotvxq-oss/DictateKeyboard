@@ -21,7 +21,8 @@ import kotlin.test.assertTrue
  *
  * Recording is 16 kHz mono 16-bit WAV, so the arithmetic below reads in seconds: 32 kB per second.
  * The rule has to hold two things apart — packing is *worth it* on a long dictation, and *necessary*
- * once the provider would refuse the WAV outright.
+ * once the provider would refuse the WAV outright. Customization #13 moved the "worth it" line down
+ * to two seconds, so ordinary dictations are packed too; the limit clause remains as the backstop.
  */
 class ShouldPackTest {
 
@@ -36,13 +37,21 @@ class ShouldPackTest {
     private fun pack(bytes: Long, limit: Long = unknown) = DictateController.shouldPack(bytes, limit)
 
     @Test
-    fun `short dictations are left exactly as they were`() {
-        // Measured on a device: 2.5 s cost 113 ms to pack and saved 58 kB, which is 15 ms of upload on
-        // a fast connection. The common path must not pay for a feature aimed at long recordings.
-        assertFalse(pack(seconds(3)))
-        assertFalse(pack(seconds(30)))
-        assertFalse(pack(seconds(60 * 5)))
-        assertFalse(pack(seconds(60 * 8)))
+    fun `clips under two seconds are left exactly as they were`() {
+        // The customization #13 floor: below 64 KiB the whole WAV is at most ~64 kB, and the encoder's
+        // fixed setup costs about as much as the upload it would save.
+        assertFalse(pack(seconds(1)))
+        assertFalse(pack(seconds(2) - 1))
+    }
+
+    @Test
+    fun `ordinary dictations are packed (customization #13)`() {
+        // On a slow uplink the upload dominates the wait, and the AAC copy carries a second of speech
+        // in a quarter of the WAV's bytes — so the common path packs now, it does not leave them.
+        assertTrue(pack(seconds(3)))
+        assertTrue(pack(seconds(30)))
+        assertTrue(pack(seconds(60 * 5)))
+        assertTrue(pack(seconds(60 * 8)))
     }
 
     @Test
@@ -59,14 +68,15 @@ class ShouldPackTest {
     }
 
     @Test
-    fun `a known limit brings the decision forward, never postpones it`() {
-        // Three quarters of 25 MiB is 18.75 MiB, above the 16 MiB rule, so the general threshold still
-        // decides for these two — the limit clause may only ever add cases.
+    fun `a known limit never postpones the decision`() {
+        // Since customization #13 the general floor (64 KiB) decides long before any limit is in
+        // sight, so the limit clause is a backstop now. What must still hold is its direction: it may
+        // only ever add cases, never switch a packing decision off.
         assertTrue(pack(mib(17), known))
-        assertFalse(pack(mib(10), known))
-        // A provider with a smaller limit is caught by it, though: three quarters of 8 MiB is 6.
+        assertTrue(pack(mib(10), known))
+        // A provider with a smaller limit is caught by it as well: three quarters of 8 MiB is 6.
         assertTrue(pack(mib(7), mib(8)))
-        assertFalse(pack(mib(5), mib(8)))
+        assertTrue(pack(mib(5), mib(8)))
     }
 
     @Test
@@ -87,14 +97,16 @@ class ShouldPackTest {
     }
 
     @Test
-    fun `gemini is the provider whose own limit decides before the general rule`() {
+    fun `gemini is packed by the general rule before its own limit matters`() {
         // Gemini caps the whole request at 20 MB and carries the audio base64-inline, so the audio may
-        // not pass ~15 MB — under the 16 MiB rule. Three quarters of that is 11.25 MiB, about six
-        // minutes of speech, and packing has to start there rather than at nine.
+        // not pass ~15 MB — under the old 16 MiB rule, where three quarters of that (11.25 MiB, about
+        // six minutes of speech) is where its own limit clause had to start the packing. Since
+        // customization #13 the general floor sits far below that, so the clause is a backstop here
+        // rather than the deciding rule.
         val gemini = ProviderRegistry.maxUploadBytes("gemini")
-        assertTrue(gemini in 1 until mib(16), "gemini limit $gemini is not below the general threshold")
+        assertTrue(gemini in 1 until mib(16), "gemini limit $gemini is not below the old general threshold")
         assertTrue(pack(mib(12), gemini))
-        assertFalse(pack(mib(12)), "without a limit this size is left alone")
+        assertTrue(pack(mib(12)), "the general rule packs this size for every provider now")
     }
 
     @Test
@@ -103,7 +115,7 @@ class ShouldPackTest {
         for (id in listOf("elevenlabs", "deepgram", "assemblyai", "ovhcloud")) {
             val limit = ProviderRegistry.maxUploadBytes(id)
             assertTrue(limit > mib(1024), "$id should have a documented ceiling far above a dictation")
-            assertFalse(pack(mib(10), limit), "$id packed a 10 MiB recording it had no trouble with")
+            assertTrue(pack(mib(10), limit), "$id must follow the general threshold (customization #13)")
             assertTrue(pack(mib(20), limit), "$id must still follow the general threshold")
         }
     }
@@ -111,10 +123,10 @@ class ShouldPackTest {
     @Test
     fun `the provider reachable from mainland china carries its own ceiling`() {
         // SiliconFlow (#262) documents 50 MB. Three quarters of that is 37.5 MiB, well above the general
-        // threshold, so the 16 MiB rule keeps deciding — the limit clause may only ever add cases.
+        // threshold, so the general rule keeps deciding — the limit clause may only ever add cases.
         val siliconflow = ProviderRegistry.maxUploadBytes("siliconflow")
         assertTrue(siliconflow == mib(50), "expected a documented 50 MiB ceiling, got $siliconflow")
-        assertFalse(pack(mib(10), siliconflow))
+        assertTrue(pack(mib(10), siliconflow))
         assertTrue(pack(mib(20), siliconflow))
     }
 
@@ -130,14 +142,14 @@ class ShouldPackTest {
     fun `openrouter carries a ceiling at all, which is the half that was missing`() {
         // #321: OpenRouter documents 25 MB for a multipart upload, and the table simply did not know it.
         // Packing was never the part that suffered — three quarters of 25 MiB is above the general
-        // threshold, so the 16 MiB rule keeps deciding here as it does for OpenAI. What suffered is
+        // threshold, so the general rule keeps deciding here as it does for OpenAI. What suffered is
         // every caller that asks "is there a figure at all": the import screen's size check and the
         // splitter both read 0 as "nothing to check against", so a shared recording went out whole and
         // came back refused. A number, any number, is what turns those two back on.
         val openrouter = ProviderRegistry.maxUploadBytes("openrouter")
         assertTrue(openrouter > 0L, "openrouter must document a ceiling, not report 0 = unknown")
         assertEquals(mib(25), openrouter)
-        assertFalse(pack(mib(10), openrouter))
+        assertTrue(pack(mib(10), openrouter))
         assertTrue(pack(mib(20), openrouter))
     }
 
@@ -149,7 +161,7 @@ class ShouldPackTest {
             assertTrue(ProviderRegistry.maxUploadBytes(id) == 0L, "$id should report an unknown limit")
         }
         assertTrue(pack(mib(20), 0L))
-        assertFalse(pack(mib(10), 0L))
+        assertTrue(pack(mib(10), 0L))
     }
 
     @Test
