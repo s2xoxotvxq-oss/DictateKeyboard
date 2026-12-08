@@ -1562,6 +1562,11 @@
     <string name="dictate__custom_words_title">カスタム単語</string>
     <string name="dictate__custom_words_summary_empty">正しく表記するために名前や専門用語を追加します</string>
     <string name="dictate__custom_words_placeholder">例: FlorisBoard、Kubernetes、Renée、OAuth、Anthropic</string>
+    <string name="dictate__custom_fillers_title">カットする言葉</string>
+    <string name="dictate__custom_fillers_summary_empty">ビルトインのフィラーと同じようにカットしたい言葉を追加します</string>
+    <string name="dictate__custom_fillers_summary">{count} 語</string>
+    <string name="dictate__custom_fillers_placeholder">例: なんだっけ, それでね</string>
+    <string name="dictate__custom_fillers_info">1行に1語で登録します（半角カンマ区切りでも登録できます）。登録した言葉がカットされるのは、文の部品になり得ない形の時だけです。文頭にあって直後に読点が続く形と、独立した文として立つ形で、ビルトインの厳格なフィラーと同じ条件です。文の中にある言葉は残ります。</string>
     <string name="dictate__custom_words_summary">{count} 語 · 約 {tokens} / {budget} トークン</string>
     <string name="dictate__custom_words_budget_info">ここの単語は口述のたびに毎回送られますが、音声モデルが読むのは約 {budget} トークン分の文脈だけです。このリストはそのうち約 {tokens} を使っています。</string>
     <string name="dictate__custom_words_budget_over">リストが音声モデルの読み取れる長さを超えています。{count} 語のうち約 {fits} 語だけが届き、残りは毎回送られたうえで無視されます。語彙が多い場合はカスタム置換をお使いください。正確で、オフラインでも動き、費用もかかりません。</string>
