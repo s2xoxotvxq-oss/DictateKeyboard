@@ -403,6 +403,32 @@ class JapaneseFillerPostProcessorTest : FunSpec({
         cutCustom("なんだっけ、今日は暑い。", "なんだっけ、") shouldBe "なんだっけ、今日は暑い。"
     }
 
+    test("a registered word goes at a sentence head even without its comma (#15 fix 1)") {
+        cutCustom("いやさあ今日は暑い。", "いやさあ") shouldBe "今日は暑い。"
+        cutCustom("いやさあ、今日は暑い。", "いやさあ") shouldBe "今日は暑い。" // the comma shape, unchanged
+        cutCustom("なんだっけこの本の名前。", "なんだっけ") shouldBe "この本の名前。"
+    }
+
+    test("a registered word stays in front of a grammatical continuation (#15 fix 1)") {
+        cutCustom("いやさあ、という言葉がある。", "いやさあ") shouldBe "いやさあ、という言葉がある。"
+        cutCustom("いやさあという言葉がある。", "いやさあ") shouldBe "いやさあという言葉がある。"
+        cutCustom("あれから来た。", "あれ") shouldBe "あれから来た。"
+    }
+
+    test("the demonstratives never take the comma-less cut (#15 fix 1)") {
+        cutCustom("その本は高い。", "その") shouldBe "その本は高い。"
+        cutCustom("この本は高い。", "この") shouldBe "この本は高い。"
+        cutCustom("どの本が高い。", "どの") shouldBe "どの本が高い。"
+        // Their comma shape and standalone shape are unchanged.
+        cutCustom("その、今日は暑い。", "その") shouldBe "今日は暑い。"
+        cutCustom("その。", "その") shouldBe ""
+    }
+
+    test("the built-in cut does not gain the comma-less shape (#15 fix 1)") {
+        cut("まあ今日は暑い。") shouldBe "まあ今日は暑い。"
+        cut("あの人は来た。") shouldBe "あの人は来た。"
+    }
+
     test("only Japanese dictations are touched") {
         JapaneseFillerPostProcessor.process("えーと、hello world", "en") shouldBe "えーと、hello world"
         JapaneseFillerPostProcessor.process("えーと、今日は", DictateLanguages.DETECT) shouldBe "今日は"
