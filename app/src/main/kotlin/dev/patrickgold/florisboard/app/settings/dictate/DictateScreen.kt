@@ -457,6 +457,10 @@ fun DictateFormattingScreen() = FlorisScreen {
         )
         // The editor, what the list costs on every request, and the file import/export (issue #389).
         CustomWordsSection(prefs.dictate.customWords)
+        // The owner's own cut list (fork customization #15), beside the vocabulary list it is
+        // edited like. The words are cut by the filler cut, whose switch stays on the output
+        // screen with the other output transforms — this row only holds the list.
+        CustomFillersSection(prefs.dictate.customFillers)
         Preference(
             icon = Icons.Default.SwapHoriz,
             modifier = Modifier.settingsSearchAnchor("dictate__mappings_title"),
