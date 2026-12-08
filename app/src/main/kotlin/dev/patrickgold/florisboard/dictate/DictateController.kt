@@ -51,6 +51,7 @@ import dev.patrickgold.florisboard.dictate.audio.SpeechGate
 import dev.patrickgold.florisboard.dictate.cloud.DictateCloud
 import dev.patrickgold.florisboard.dictate.cloud.DictateCloudApi
 import dev.patrickgold.florisboard.dictate.data.prompts.CommandTrigger
+import dev.patrickgold.florisboard.dictate.data.prompts.CustomWordList
 import dev.patrickgold.florisboard.dictate.data.prompts.DictatePromptDefaults
 import dev.patrickgold.florisboard.dictate.data.prompts.PromptModel
 import dev.patrickgold.florisboard.dictate.data.prompts.PromptsDatabaseHelper
@@ -2632,7 +2633,13 @@ object DictateController {
                 // (batch, realtime, segmented, on-device, file import), so the cut covers the
                 // insert, the history, the stats and the clipboard alike.
                 val fillerCut = if (prefs.dictate.removeFillers.get()) {
-                    JapaneseFillerPostProcessor.process(mappedText, activeLanguage().code)
+                    // Customization #15: the words registered under customFillers are cut
+                    // alongside the built-ins, under the same switch — off means off for both.
+                    JapaneseFillerPostProcessor.process(
+                        mappedText,
+                        activeLanguage().code,
+                        CustomWordList.parse(prefs.dictate.customFillers.get()),
+                    )
                 } else {
                     mappedText
                 }
