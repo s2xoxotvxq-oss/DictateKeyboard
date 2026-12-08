@@ -509,6 +509,25 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "dictate__custom_fillers",
             default = "",
         )
+        // Learn from the owner's hand corrections (fork customization #16, see
+        // DictateAutoLearn): when a dictation this keyboard wrote is fixed by hand, the
+        // next dictation in the same field compares the two — a corrected word joins
+        // customWords, a deleted word joins customFillers. On by default: the owner's
+        // shape is that one fix takes effect at once and visibly, and a word learned by
+        // mistake is removed again in the very lists it landed in. The comparison runs
+        // on the device only; nothing about it is ever sent anywhere.
+        val autoLearnCorrections = boolean(
+            key = "dictate__auto_learn_corrections",
+            default = true,
+        )
+        // The last dictation the keyboard committed, with the field it went into and
+        // the text that stood in front of it (DictateAutoLearn.Pending, encoded), kept
+        // only until the next dictation compares it. On-device only, and cleared as
+        // soon as it has been compared or the field has moved on.
+        val autoLearnPending = string(
+            key = "dictate__auto_learn_pending",
+            default = "",
+        )
         // Case a dictation's first letter for where it lands (issue #476): small in the middle of a sentence,
         // where the dictionaries write the word small; a capital after a sentence end. On by default — a
         // provider capitalises every utterance, and in the middle of a sentence that is nearly always wrong.
