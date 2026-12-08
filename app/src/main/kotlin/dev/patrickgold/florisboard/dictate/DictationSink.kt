@@ -122,6 +122,17 @@ interface DictationSink {
      * preview text of their own in a field answer true.
      */
     fun holdsPreview(prevText: String): Boolean = true
+
+    /**
+     * What identifies the focused field across dictations — the package of the app that
+     * owns it — or null when the sink cannot say. Only the keyboard path can: the
+     * correction learning (fork customization #16, see [DictateAutoLearn]) compares a
+     * dictation against the field it landed in at the next dictation, and a comparison
+     * pinned to the wrong field would learn from somebody else's text. The overlay's
+     * accessibility focus names no field, and the system voice input has no field at
+     * all, so both answer null here and are never compared.
+     */
+    fun fieldKey(): String? = null
 }
 
 /**
@@ -252,6 +263,12 @@ class ImeDictationSink(context: Context) : DictationSink {
         }
     }
 
+    override fun fieldKey(): String? =
+        // The keyboard's own fields are held in memory and belong to no app; they get a
+        // marker of their own, so a dictation into one is only ever compared against
+        // the next dictation into one.
+        if (field() != null) INTERNAL_FIELD_KEY else editorInstance.activeEditorPackage()
+
     override fun holdsPreview(prevText: String): Boolean {
         if (prevText.isEmpty()) return true
         return when (val surface = activePreview ?: field()?.let { PreviewSurface.Field(it) } ?: PreviewSurface.App) {
@@ -325,6 +342,9 @@ class ImeDictationSink(context: Context) : DictationSink {
     }
 
     private companion object {
+        /** [fieldKey] for the keyboard's own fields; a package name can never contain a colon. */
+        private const val INTERNAL_FIELD_KEY = "dictate:internal-field"
+
         /** The live preview's surface; a sink is created per call, so it lives here (see [previewSurface]). */
         @Volatile private var activePreview: PreviewSurface? = null
 
