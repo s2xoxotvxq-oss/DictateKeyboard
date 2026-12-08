@@ -95,7 +95,6 @@ class JapaneseFillerPostProcessorTest : FunSpec({
         cut("うんうん。") shouldBe "うんうん。"
         cut("うんうん、そうだね。") shouldBe "うんうん、そうだね。"
         cut("彼はうんと頷いた。") shouldBe "彼はうんと頷いた。"
-        cut("まあ、いいか。") shouldBe "まあ、いいか。"
         cut("そのままにしておいて。") shouldBe "そのままにしておいて。"
         cut("ま、") shouldBe "ま、" // nothing behind it
         cut("ていうかさ、明日行こう。") shouldBe "ていうかさ、明日行こう。"
@@ -199,7 +198,7 @@ class JapaneseFillerPostProcessorTest : FunSpec({
     test("iya goes in front of another hesitation (fix 3)") {
         cut("いや。") shouldBe ""
         cut("いや、うん、そうだね。") shouldBe "そうだね。"
-        cut("いや、まあ、明日にしよう。") shouldBe "まあ、明日にしよう。"
+        cut("いや、まあ、明日にしよう。") shouldBe "明日にしよう。" // fix 4: まあ is a filler now too
         cut("いや、えーと、考えます。") shouldBe "考えます。"
         cut("分かった。いや。次です。") shouldBe "分かった。次です。"
     }
@@ -244,6 +243,56 @@ class JapaneseFillerPostProcessorTest : FunSpec({
         cut("やばいやばい。") shouldBe "やばいやばい。"
         cut("今日は寒い。明日も寒い。") shouldBe "今日は寒い。明日も寒い。"
         cut("同じ言、同じ言葉です。") shouldBe "同じ言、同じ言葉です。"
+    }
+
+    test("a chain of fillers is judged as one block (fix 4)") {
+        cut("ええ、いや、まあ、っていうか。文章のつながりも大事です。") shouldBe "文章のつながりも大事です。"
+        cut("分かった。うん、なんだろう。次に行こう。") shouldBe "分かった。次に行こう。"
+        cut("ええ、いや、まあ、今日は暑い。") shouldBe "今日は暑い。"
+        cut("分かった。ま。次です。") shouldBe "分かった。次です。"
+        cut("えーと、今日は、うん、暑い。") shouldBe "今日は、うん、暑い。"
+    }
+
+    test("a chain with nothing real behind it stays (fix 4)") {
+        cut("ええ、いや、まあ、っていうか。") shouldBe "ええ、いや、まあ、っていうか。"
+        cut("うーん、いや、明日にしよう。") shouldBe "いや、明日にしよう。"
+    }
+
+    test("tteiuka takes teiu ka's conditions (fix 4)") {
+        cut("っていうか、明日の方がいい。") shouldBe "明日の方がいい。"
+        cut("今日は、っていうか、明日行こう。") shouldBe "今日は、明日行こう。"
+        cut("っていうかさ、明日行こう。") shouldBe "っていうかさ、明日行こう。"
+        cut("彼はっていうか、忙しい。") shouldBe "彼はっていうか、忙しい。"
+    }
+
+    test("a trailing ma at the end of the text goes (fix 4)") {
+        cut("文章のつながりも大事ですよね、ま。") shouldBe "文章のつながりも大事ですよね。"
+        cut("分かった。ま。") shouldBe "分かった。"
+        cut("ま。") shouldBe "ま。"
+        cut("彼はま。") shouldBe "彼はま。"
+    }
+
+    test("maa in Soniox's spelling goes in maa's shapes (fix 4)") {
+        cut("まあ、明日にしよう。") shouldBe "明日にしよう。"
+        cut("まあ、いいか。") shouldBe "いいか。"
+        cut("まあ。") shouldBe ""
+        cut("分かった。まあ。次です。") shouldBe "分かった。次です。"
+        cut("まあいいか。") shouldBe "まあいいか。"
+        cut("今日はまあ、暑い。") shouldBe "今日はまあ、暑い。"
+    }
+
+    test("toriaezu also goes as a mid-sentence insertion (fix 4)") {
+        cut("今日は、とりあえず、進めよう。") shouldBe "今日は、進めよう。"
+        cut("雨だから、とりあえず、傘を持つ。") shouldBe "雨だから、傘を持つ。"
+        cut("今日はとりあえず、進める。") shouldBe "今日はとりあえず、進める。"
+    }
+
+    test("areyana takes aredana's conditions (fix 4)") {
+        cut("あれやな。") shouldBe ""
+        cut("あれやな、明日の件だ。") shouldBe "明日の件だ。"
+        cut("分かった。あれやな。次です。") shouldBe "分かった。次です。"
+        cut("それはあれやな。") shouldBe "それはあれやな。"
+        cut("あれやなと思った。") shouldBe "あれやなと思った。"
     }
 
     test("only Japanese dictations are touched") {
