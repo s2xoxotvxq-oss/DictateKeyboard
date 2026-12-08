@@ -19,7 +19,7 @@ package dev.patrickgold.florisboard.dictate
  *
  * - **The plain four — えーと, うーん, なんかね, えー.** A word on this list is never meant
  *   as writing, so cutting it needs no judgement call. "えっと" is deliberately *not* here
- *   (the owner's call), and neither are あの, そのー or any other hesitation.
+ *   (the owner's call), and neither is そのー or any other hesitation.
  * - **The strict three — うん, ま, ていうか.** These can carry meaning, so they are cut only
  *   in the one shape that is unmistakably a filler (see [isStrictlyPlaced]): a sentence head
  *   for うん and ま, and for all three a 、 of their own with real text behind it. Where the
@@ -125,6 +125,48 @@ package dev.patrickgold.florisboard.dictate
  *   conditions: a sentence of its own, or a sentence head with 、; an あれ that
  *   points at something ("それはあれやな") stays.
  *
+ * Fix 5 adds one word on the owner's call:
+ *
+ * - **あの joins the strict tier.** It is cut only in the shapes that cannot be
+ *   the demonstrative: a sentence head with its own 、 and real text behind it
+ *   ("あの、今日は…"), or a sentence of its own ("あの。"). An あの that points
+ *   at something runs straight into its noun — "あの人", "あの時", "あの頃" —
+ *   and never carries the 、 these shapes require, so it always stays; so does
+ *   a mid-sentence あの ("今日は、あの、…"), like the rest of the strict tier.
+ *   In a chain あの is an ordinary member and may also be the chain's last
+ *   word: unlike ええ and いや it does not turn into an answer or a denial in
+ *   front of real text, so "えーと、あの、今日は" loses both words.
+ *
+ * Fix 6 cuts the fragments the earlier fixes deliberately left, on the owner's
+ * call to cut everything that looks unneeded now and think later:
+ *
+ * - **A dictation of nothing but fillers goes.** When the whole text parses as
+ *   chain tokens and their marks (and at least one token is closed by a 、),
+ *   there is no statement in it at all, so it all goes: "まぁ、まあ、" and
+ *   "ええ、いや、まあ、っていうか。" both come out empty. A lone "ま。" is
+ *   not this shape — no 、-closed token — and keeps fix 4's behaviour.
+ * - **A filler-only tail goes.** A chain at a sentence head that runs to the
+ *   end of the text with nothing but marks behind it ("〜しました。まあ、")
+ *   is cut when real text already stands in front of it. What fix 4 kept as
+ *   "the dictation itself" was a chain with nothing on *either* side; a chain
+ *   behind a finished statement is a trailing fragment, not a reply.
+ * - **A fragment sentence at a head goes whole.** The soft-token hand-back in
+ *   [chainCutLength] now applies only to 、-closed chains, where the word
+ *   behind the chain belongs to the same sentence. A chain closed by its own
+ *   。 is a finished fragment sentence, so "ええ、いや。次です。" loses both
+ *   words — the 。 already ended whatever the いや might have denied.
+ * - **あれだね and あれか join あれだな**, under its conditions unchanged: a
+ *   sentence of their own, or a sentence head with 、 and real text behind
+ *   it. An あれ that points at something ("それはあれだね", "あれかと
+ *   思った", "あれから") never takes those shapes and stays.
+ * - **そっか joins the standalone list**, and also goes as a trailing closer
+ *   at the very end of the text, leaning on a 、 or 。 in front of it with
+ *   real text in front of that ("今日は暑いね、そっか。") — the trailing ま
+ *   rule's shape. A そっか that reports or quotes ("そっかと言った") is
+ *   followed by と, never by the 。 these shapes need, and stays; so does a
+ *   sentence-head "そっか、" — the owner named only the sentence of its own
+ *   and the closer.
+ *
  * Runs in [DictateController.finalizeAndCommit] *before* [JapaneseTextPostProcessor]: the
  * on-device model's chunk-seam spaces are what mark a filler as standing on its own, and the
  * Japanese cleanup would glue "今日は えーと 次" into "今日はえーと次" and hide it. The
@@ -139,15 +181,15 @@ object JapaneseFillerPostProcessor {
      */
     private val FILLERS = listOf(
         "何だろうな", "何だろうね", "なんだろうな", "なんだろうね",
-        "何だろう", "なんだろう", "あれだな", "あれやな", "とりあえず", "っていうか", "ていうか",
+        "何だろう", "なんだろう", "あれだな", "あれだね", "あれやな", "あれか", "とりあえず", "っていうか", "ていうか",
         "なんかね", "うーんと",
-        "えーと", "うーん", "なんか", "てか", "えー", "うん", "まぁ", "まあ", "ま",
+        "えーと", "うーん", "なんか", "てか", "あの", "えー", "うん", "まぁ", "まあ", "ま",
     )
 
     /** The fillers that can carry meaning and are cut only in one strict shape. */
     private val STRICT_FILLERS = setOf(
-        "うん", "ま", "ていうか", "っていうか", "まぁ", "まあ", "なんか", "とりあえず", "てか",
-        "あれだな", "あれやな",
+        "うん", "ま", "ていうか", "っていうか", "まぁ", "まあ", "なんか", "とりあえず", "てか", "あの",
+        "あれだな", "あれだね", "あれやな", "あれか",
         "何だろう", "何だろうな", "何だろうね", "なんだろう", "なんだろうな", "なんだろうね",
     )
 
@@ -157,7 +199,7 @@ object JapaneseFillerPostProcessor {
      */
     private val STANDALONE_WORDS = listOf(
         "何だろうな", "何だろうね", "なんだろうな", "なんだろうね",
-        "何だろう", "なんだろう", "あれだな", "あれやな", "なんか", "まぁ", "まあ", "いや", "ええ", "うん",
+        "何だろう", "なんだろう", "あれだな", "あれだね", "あれやな", "あれか", "なんか", "そっか", "まぁ", "まあ", "いや", "ええ", "うん", "あの",
     )
 
     /** What may follow a sentence-head いや for the いや to count as a hesitation (fix 3). */
@@ -405,44 +447,95 @@ object JapaneseFillerPostProcessor {
         return chainTokenAt(text, index) == null
     }
 
+    /** Whether nothing but spaces and sentence marks stands in [text] from [from] on. */
+    private fun isOnlyMarks(text: String, from: Int): Boolean {
+        var p = from
+        while (p < text.length) {
+            val c = text[p]
+            if (!isSpace(c) && c != '\n' && c != '\t' && c != '、' && c != '。' && c != '！' && c != '？') {
+                return false
+            }
+            p++
+        }
+        return true
+    }
+
+    /**
+     * Whether [text] is chain tokens and their marks from one end to the other, with
+     * at least one token closed by a 、 (fix 6): a dictation with no statement in it
+     * at all. The 、 requirement is what keeps a lone "ま。" out — no 、-closed
+     * token — so fix 4's keep for that shape stands; a lone standalone word
+     * ("うん。") needs no help from here either, the standalone cut takes it.
+     */
+    private fun isAllFiller(text: String): Boolean {
+        var p = 0
+        var sawCommaClosed = false
+        while (true) {
+            while (p < text.length && (isSpace(text[p]) || text[p] == '\n' || text[p] == '\t')) p++
+            if (p >= text.length) return sawCommaClosed
+            val token = chainTokenAt(text, p) ?: return false
+            p += token.length
+            while (p < text.length && isSpace(text[p])) p++
+            if (p >= text.length || (text[p] != '、' && text[p] != '。')) return false
+            if (text[p] == '、') sawCommaClosed = true
+            p++
+        }
+    }
+
     /**
      * How many characters a chain of fillers at [index] spans — the tokens, the 、
      * between them and the chain's own closing 、 or 。 — or 0 when the chain stays
      * (fix 4). Only a sentence head can open a chain (counting [out] back over
      * spaces, like the standalone cut). The members are parsed greedily; a member in
-     * [CHAIN_SOFT_TOKENS] can sit inside a chain but never close one, so trailing
-     * soft members are handed back to the ordinary rules. The chain is cut only when
-     * real text stands behind it: behind the closing 、, or — when the chain closes
-     * with its own 。 — in the sentence that follows. A chain with nothing real
-     * behind it (it is the whole dictation, or trails at its end) stays, exactly like
-     * a lone "うん、" stays.
+     * [CHAIN_SOFT_TOKENS] can sit inside a chain but never close a 、-closed one,
+     * because the real text behind that 、 belongs to the same sentence and the
+     * member could be answering or denying it — trailing soft members of a
+     * 、-closed chain are handed back to the ordinary rules. A chain closed by
+     * its own 。 keeps its soft members (fix 6): the fragment sentence is already
+     * finished, so its last word answers and denies nothing. The chain is cut when
+     * real text stands behind it: behind the closing 、, or — when the chain
+     * closes with its own 。 — in the sentence that follows. Fix 6 adds the
+     * mirror image: a chain that runs out the end of the text with nothing but
+     * marks behind it is cut when real text already stands in [out] in front of
+     * it — a trailing fragment behind a finished statement. A chain with nothing
+     * real on either side stays here; [isAllFiller] judges that case for the
+     * text as a whole.
      */
     private fun chainCutLength(text: String, index: Int, out: StringBuilder): Int {
         if (!isSentenceHead(out)) return 0
-        val elements = mutableListOf<Triple<String, Char, Int>>()
+        val parsed = mutableListOf<Triple<String, Char, Int>>()
         var p = index
         while (true) {
             val token = chainTokenAt(text, p) ?: break
             var q = p + token.length
             while (q < text.length && isSpace(text[q])) q++
             val mark = text[q] // chainTokenAt promised a 、 or 。 here
-            elements += Triple(token, mark, q + 1)
+            parsed += Triple(token, mark, q + 1)
             if (mark == '。') break
             p = q + 1
             while (p < text.length && isSpace(text[p])) p++
         }
-        while (elements.isNotEmpty() && elements.last().first in CHAIN_SOFT_TOKENS) {
+        if (parsed.isEmpty()) return 0
+        val fullEnd = parsed.last().third
+        val elements = parsed.toMutableList()
+        while (elements.isNotEmpty() && elements.last().second == '、' &&
+            elements.last().first in CHAIN_SOFT_TOKENS
+        ) {
             elements.removeAt(elements.lastIndex)
         }
-        if (elements.isEmpty()) return 0
-        val (_, lastMark, sepEnd) = elements.last()
-        var r = sepEnd
-        if (lastMark == '。') {
-            while (r < text.length && (isSpace(text[r]) || text[r] == '\n')) r++
-        } else {
-            while (r < text.length && isSpace(text[r])) r++
+        if (elements.isNotEmpty()) {
+            val (_, lastMark, sepEnd) = elements.last()
+            var r = sepEnd
+            if (lastMark == '。') {
+                while (r < text.length && (isSpace(text[r]) || text[r] == '\n')) r++
+            } else {
+                while (r < text.length && isSpace(text[r])) r++
+            }
+            if (isRealTextStart(text, r)) return sepEnd - index
         }
-        return if (isRealTextStart(text, r)) sepEnd - index else 0
+        // Fix 6: the chain trails out the end of the text behind real text.
+        val hasRealBefore = out.any { isJapaneseLetter(it) || it.isLetterOrDigit() }
+        return if (hasRealBefore && isOnlyMarks(text, fullEnd)) fullEnd - index else 0
     }
 
     /**
@@ -468,8 +561,34 @@ object JapaneseFillerPostProcessor {
         return (0..j).any { isJapaneseLetter(out[it]) }
     }
 
+    /**
+     * Whether the そっか at [index] is the trailing closer of fix 6: the trailing
+     * ま rule's shape with a longer word — そっか at the very end of the text,
+     * closed by a 。 (spaces may sit in front of it) with nothing behind that 。
+     * but spaces and line breaks, and leaning on a 、 or 。 in the output in
+     * front of it, with real text in front of that. A そっか followed by と
+     * ("そっかと言った") never reaches the 。 and stays, as does one glued to a
+     * letter in front of it ("彼はそっか。").
+     */
+    private fun isTrailingSokka(text: String, index: Int, out: StringBuilder): Boolean {
+        if (!text.startsWith("そっか", index)) return false
+        var next = index + "そっか".length
+        while (next < text.length && isSpace(text[next])) next++
+        if (next >= text.length || text[next] != '。') return false
+        var rest = next + 1
+        while (rest < text.length && (isSpace(text[rest]) || text[rest] == '\n')) rest++
+        if (rest < text.length) return false
+        var j = out.length - 1
+        while (j >= 0 && isSpace(out[j])) j--
+        if (j < 0) return false
+        if (out[j] != '、' && out[j] != '。') return false
+        return (0..j).any { isJapaneseLetter(out[it]) }
+    }
+
     /** [text] with every standing-alone filler cut out, or null when there was none. */
     private fun stripFillers(text: String): String? {
+        // Fix 6: a dictation of nothing but fillers has nothing to keep.
+        if (isAllFiller(text)) return ""
         val out = StringBuilder(text.length)
         var removed = false
         var i = 0
@@ -519,6 +638,14 @@ object JapaneseFillerPostProcessor {
                 // Only the ま goes; its 。 is written out as usual, and the tidying
                 // and the punctuation squash straighten the join it leaves behind.
                 i++
+                while (i < text.length && isSpace(text[i])) i++
+                continue
+            }
+            if (isTrailingSokka(text, i, out)) {
+                removed = true
+                // Only the そっか goes, exactly like the trailing ま above; its 。
+                // is written out as usual.
+                i += "そっか".length
                 while (i < text.length && isSpace(text[i])) i++
                 continue
             }
