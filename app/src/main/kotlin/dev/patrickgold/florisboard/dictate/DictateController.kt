@@ -749,19 +749,25 @@ object DictateController {
     private const val PACKED_AUDIO_NAME = "dictate_upload.m4a"
 
     /**
-     * From which recording size on the upload is packed into AAC (#281). 16 MiB of 16 kHz mono WAV is
-     * about 8 minutes 45 seconds of speech.
+     * From which recording size on the upload is packed into AAC (#281, lowered by customization #13).
      *
-     * Measured on a Galaxy A55: packing runs at 73–83× realtime and shrinks the file by 3.96×, so at
-     * this size it costs ~7 s and removes ~12 MB from the upload. Below it the sums invert — a 2.5 s
-     * dictation spent 113 ms encoding to save 58 kB, which on a fast connection is 15 ms of upload —
-     * so short dictations are left exactly as they were.
+     * Originally 16 MiB — about 8 minutes 45 seconds of speech — because packing started as a rescue
+     * for provider size limits, and below that the sums inverted on a fast connection: measured on a
+     * Galaxy A55, packing runs at 73–83× realtime, and a 2.5 s dictation spent 113 ms encoding to
+     * save 58 kB, which is 15 ms of upload there. The limit clause in [shouldPack] still covers the
+     * rescue side, and still only ever adds cases.
      *
-     * Deliberately well under the 25 MiB that OpenAI and Groq allow, because [ProviderRegistry
-     * .maxUploadBytes] returns 0 for every other provider and 0 means "unknown", not "unlimited". A
-     * threshold sitting on the known limit would never rescue a provider whose real limit is lower.
+     * Customization #13 lowers the floor to 64 KiB — two seconds of speech — so ordinary dictations
+     * are packed too. On a slow mobile uplink the upload is what the user waits for, and the bitrates
+     * say what packing is worth there: the WAV carries a second of speech in 32 kB, the AAC copy in
+     * 8 kB (64 kbit/s), so every unpacked second costs about four times the wire time of the packed
+     * one, against an encode that runs at a small fraction of realtime.
+     *
+     * The floor stays above zero only to skip clips too short to gain anything: under two seconds
+     * the whole WAV is at most ~64 kB, the encoder's fixed setup costs about as much as such an
+     * upload, and [AudioEncode.toM4a] would refuse a result that is not smaller anyway.
      */
-    private const val PACK_ABOVE_BYTES = 16L * 1024 * 1024
+    private const val PACK_ABOVE_BYTES = 64L * 1024
 
     /**
      * Whether a [wavBytes] upload is worth packing for a provider that allows [limitBytes] (0 =
