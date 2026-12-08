@@ -1651,6 +1651,9 @@ object DictateController {
         // a screen reader has to speak (#159), and the observer only hears what happens once it runs.
         ensureHapticObserver(appContext)
         if (refuseIfNoCredential(context)) return
+        // Correction learning (#16): if the last dictation in this field was fixed by
+        // hand, this start is where the fix is seen and learned from.
+        learnFromPendingEdits(appContext)
         // Measured from here to the recorder running and to its first frame (#447): whatever is said
         // before that frame is not in the recording at all.
         val startRequestedAt = SystemClock.elapsedRealtime()
@@ -2776,6 +2779,9 @@ object DictateController {
             if (recordedSeconds > 0L) creditAudioSeconds(recordedSeconds)
         }
         recordHistory(appContext, dictated, originalForHistory, recordedSeconds, capture, reworded = isLive)
+        // Correction learning (#16): what this dictation left in the field, kept so the
+        // next dictation in the same field can learn from a hand fix to it.
+        rememberAutoLearnPending(appContext, inField)
         discardRetainedAudio()
         if (reportSwallowedRewording(appContext)) return
         _state.value = UiState.Idle
@@ -4291,6 +4297,73 @@ object DictateController {
         if (!prefs.dictate.rememberLastDictation.get() || text.isBlank()) return
         if (isSensitiveDictationField(appContext)) return
         prefs.dictate.lastDictation.set(text)
+    }
+
+    /**
+     * Keeps [inField] — this dictation exactly as the field holds it, seam included — for
+     * the correction learning (#16, see [DictateAutoLearn]): which field it went into, and
+     * the text that stood in front of it as the anchor its place is found by again. Only
+     * the keyboard path keeps one: it is the only path whose sink can name its field, and
+     * a comparison pinned to the wrong field would learn from somebody else's text. The
+     * read-back has to end in the dictation as written; a field that has already moved
+     * on (an auto-enter that sent and cleared it, a host that rewrote it) keeps nothing.
+     *
+     * Not for a password or incognito field, for the re-insert cache's reason (#383):
+     * the record is a preference, a file on disk that goes into the platform backup.
+     */
+    private suspend fun rememberAutoLearnPending(appContext: Context, inField: String) {
+        if (inField.isEmpty() || outputTarget != OutputTarget.IME) return
+        if (!prefs.dictate.autoLearnCorrections.get()) return
+        if (isSensitiveDictationField(appContext)) return
+        val learnSink = sink(appContext)
+        val fieldKey = runCatching { learnSink.fieldKey() }.getOrNull() ?: return
+        val before = runCatching {
+            learnSink.textBeforeCursor(inField.length + DictateAutoLearn.PREFIX_CHARS)
+        }.getOrNull() ?: return
+        if (!before.endsWith(inField)) return
+        val pending = DictateAutoLearn.Pending(
+            fieldKey = fieldKey,
+            prefix = before.dropLast(inField.length),
+            text = inField,
+        )
+        prefs.dictate.autoLearnPending.set(DictateAutoLearn.encode(pending))
+    }
+
+    /**
+     * The other half of the correction learning (#16), run as a dictation starts: the
+     * kept dictation is compared against the field it landed in, as the owner left it.
+     * A corrected word joins the custom words, a deleted word the words to cut — each
+     * appended to its list as it stands, never rewriting what the owner wrote there.
+     *
+     * The record is spent whatever the outcome: one comparison per dictation. A field
+     * that cannot be read, a different field, a vanished anchor — each learns nothing,
+     * on purpose: the alternative is guessing, and a guessed lesson would silently
+     * rewrite future dictations.
+     */
+    private fun learnFromPendingEdits(appContext: Context) {
+        if (outputTarget != OutputTarget.IME) return
+        if (!prefs.dictate.autoLearnCorrections.get()) return
+        val pending = DictateAutoLearn.decode(prefs.dictate.autoLearnPending.get()) ?: return
+        scope.launch { prefs.dictate.autoLearnPending.set("") }
+        val learnSink = sink(appContext)
+        val fieldKey = runCatching { learnSink.fieldKey() }.getOrNull() ?: return
+        if (fieldKey != pending.fieldKey) return
+        val window = pending.prefix.length + pending.text.length + DictateAutoLearn.REGION_SLACK
+        val before = runCatching { learnSink.textBeforeCursor(window) }.getOrNull() ?: return
+        val region = DictateAutoLearn.extractRegion(before, pending) ?: return
+        if (region == pending.text) return
+        val learnings = DictateAutoLearn.learn(pending.text, region)
+        if (learnings.replacements.isEmpty() && learnings.deletions.isEmpty()) return
+        scope.launch {
+            for ((_, corrected) in learnings.replacements) {
+                DictateAutoLearn.appendWord(prefs.dictate.customWords.get(), corrected)
+                    ?.let { prefs.dictate.customWords.set(it) }
+            }
+            for (word in learnings.deletions) {
+                DictateAutoLearn.appendWord(prefs.dictate.customFillers.get(), word)
+                    ?.let { prefs.dictate.customFillers.set(it) }
+            }
+        }
     }
 
     /**
