@@ -137,6 +137,9 @@ import java.util.Locale
  * heading, and sticky day headings so the day in view stays readable while scrolling. Months with no
  * entries never appear, and with a single month of history the selector stays hidden.
  *
+ * Fix 1 of #17: a day heading always names its concrete date ("12月9日（水）"); "today" and
+ * "yesterday" survive only as a suffix on the current and previous day, never as the whole label.
+ *
  * The in-keyboard history panel ([dev.patrickgold.florisboard.dictate.ui.DictateHistoryLayout]) is the
  * fast insert/re-transcribe surface; this screen is the full management view.
  */
@@ -326,8 +329,8 @@ fun DictateHistoryScreen() = FlorisScreen {
                         .map { (date, dayEntries) ->
                             HistoryGroup(
                                 label = when (date) {
-                                    today -> HistoryGroupLabel.Today
-                                    yesterday -> HistoryGroupLabel.Yesterday
+                                    today -> HistoryGroupLabel.Today(date)
+                                    yesterday -> HistoryGroupLabel.Yesterday(date)
                                     else -> HistoryGroupLabel.Date(date)
                                 },
                                 key = date.toString(),
@@ -544,11 +547,17 @@ fun DictateHistoryScreen() = FlorisScreen {
     }
 }
 
-/** One day bucket of the history list: today, yesterday, or a concrete date (customization #9). */
+/**
+ * One day bucket of the history list (customization #9). Every variant carries its concrete
+ * date: since customization #17 fix 1 the heading always names the real date, and "today" /
+ * "yesterday" are only a suffix on it — a bare relative label cannot say which day it was.
+ */
 private sealed interface HistoryGroupLabel {
-    data object Today : HistoryGroupLabel
-    data object Yesterday : HistoryGroupLabel
-    data class Date(val date: LocalDate) : HistoryGroupLabel
+    val date: LocalDate
+
+    data class Today(override val date: LocalDate) : HistoryGroupLabel
+    data class Yesterday(override val date: LocalDate) : HistoryGroupLabel
+    data class Date(override val date: LocalDate) : HistoryGroupLabel
 }
 
 private class HistoryGroup(
@@ -615,17 +624,43 @@ private fun HistoryMonthChip(
     }
 }
 
+/**
+ * The concrete date a day heading names (customization #17 fix 1): "12月8日（火）" in Japanese,
+ * weekday included; the year joins in only when the date falls outside the current year
+ * ("2025年12月30日（火）"), since the month heading above already fixes the year within one.
+ * Other locales go through [DateUtils] with the same year rule.
+ */
+private fun historyDayLabel(context: Context, date: LocalDate): String {
+    val locale = Locale.getDefault()
+    val showYear = date.year != LocalDate.now().year
+    return if (locale.language == "ja") {
+        val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        buildString {
+            if (showYear) append("${date.year}年")
+            append("${date.monthValue}月${date.dayOfMonth}日（$weekday）")
+        }
+    } else {
+        var flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY
+        if (showYear) flags = flags or DateUtils.FORMAT_SHOW_YEAR
+        DateUtils.formatDateTime(
+            context,
+            date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            flags,
+        )
+    }
+}
+
 @Composable
 private fun HistoryGroupHeader(label: HistoryGroupLabel, color: Color, background: Color) {
     val context = LocalContext.current
+    // The real date always leads; today / yesterday only trail it as a hint
+    // (customization #17 fix 1: "12月9日（水）・今日").
+    val base = historyDayLabel(context, label.date)
+    val separator = if (Locale.getDefault().language == "ja") "・" else " · "
     val text = when (label) {
-        HistoryGroupLabel.Today -> stringRes(R.string.dictate__history_today)
-        HistoryGroupLabel.Yesterday -> stringRes(R.string.dictate__history_yesterday)
-        is HistoryGroupLabel.Date -> DateUtils.formatDateTime(
-            context,
-            label.date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR,
-        )
+        is HistoryGroupLabel.Today -> base + separator + stringRes(R.string.dictate__history_today)
+        is HistoryGroupLabel.Yesterday -> base + separator + stringRes(R.string.dictate__history_yesterday)
+        is HistoryGroupLabel.Date -> base
     }
     Text(
         text = text,
