@@ -80,6 +80,7 @@ import dev.patrickgold.florisboard.app.settings.dictate.DictateOutputScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateRecordingScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateRewordingScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateScreen
+import dev.patrickgold.florisboard.app.settings.dictate.DictateDictionaryScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateHistoryScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateStatsScreen
 import dev.patrickgold.florisboard.app.settings.dictionary.DictionaryScreen
@@ -194,6 +195,12 @@ object Routes {
         @Serializable
         @Deeplink("settings/dictate/history")
         object DictateHistory
+
+        // The vocabulary hub as its own top-level tab (customization #19): custom words,
+        // words to cut and correction learning, gathered from the formatting screen.
+        @Serializable
+        @Deeplink("settings/dictate/dictionary")
+        object DictateDictionary
 
         @Serializable
         @Deeplink("settings/dictate/floating-button")
@@ -436,6 +443,7 @@ object Routes {
             composableWithDeepLink(Settings.DictateLayout::class) { DictateLayoutScreen() }
             composableWithDeepLink(Settings.DictateStats::class) { DictateStatsScreen() }
             composableWithDeepLink(Settings.DictateHistory::class) { DictateHistoryScreen() }
+            composableWithDeepLink(Settings.DictateDictionary::class) { DictateDictionaryScreen() }
             composableWithDeepLink(Settings.DictateFloatingButton::class) { DictateFloatingButtonScreen() }
             composableWithDeepLink(Settings.DictateFloatingButtonApps::class) { DictateFloatingButtonAppsScreen() }
             composableWithDeepLink(Settings.DictatePrompts::class) { navBackStack ->
