@@ -2571,7 +2571,18 @@
 
     <!-- Dictate correction learning (fork customization #16): learning from the owner's hand fixes to a dictation -->
     <string name="dictate__auto_learn_title" comment="Setting: learn from hand corrections of a dictation (fork customization #16)">Learn from my corrections</string>
-    <string name="dictate__auto_learn_summary" comment="Summary of the learn-from-corrections setting">When you fix a dictation by hand, a corrected word joins your word list and a deleted word joins the words to cut. The comparison happens on this device only, and only for dictations from this keyboard.</string>
+    <string name="dictate__auto_learn_summary" comment="Summary of the learn-from-corrections setting">Corrected words join the word list and deleted words join the words to cut — learned automatically.</string>
+    <string name="dictate__custom_words_summary_count" comment="Count-only summary on the custom words row of the dictionary tab (customization #20). Placeholder: how many words.">{count} words</string>
+
+    <!-- Dictate learning record (fork customization #20): what the correction learning added, and undoing one lesson at a time -->
+    <string name="dictate__learned_title" comment="Title of the learning record row on the dictionary tab and of its screen">Learning record</string>
+    <string name="dictate__learned_summary_empty" comment="Summary on the learning record row before anything was learned">Nothing learned yet</string>
+    <string name="dictate__learned_summary_count" comment="Summary on the learning record row. Placeholder: how many words the record holds.">{count} learned</string>
+    <string name="dictate__learned_recent_title" comment="Heading above the newest learned words on the dictionary tab">Recently learned</string>
+    <string name="dictate__learned_empty" comment="Empty state of the learning record screen">No words have been learned yet. When you fix a dictation by hand, the words learned from it appear here.</string>
+    <string name="dictate__learned_not_applied" comment="Note on a learning record entry whose word is no longer in its list">No longer in the list</string>
+    <string name="dictate__learned_remove_from_list" comment="Action on a learning record entry: take the word out of the list it joined">Remove from list</string>
+    <string name="dictate__learned_delete_record" comment="Action on a learning record entry: delete the record entry itself">Delete this record</string>
     <string name="dictate__custom_words_summary" comment="Summary on the custom words row once words are set. Placeholders: how many words, the estimated token cost, and the budget the speech model reads.">{count} words · about {tokens} of {budget} tokens</string>
     <string name="dictate__custom_words_budget_info" comment="Info card shown once the word list uses most of the prompt budget. Placeholders: the budget and the estimated tokens in use.">Every word here travels with every dictation, and the speech model reads only about {budget} tokens of context. Your list is using about {tokens}.</string>
     <string name="dictate__custom_words_budget_over" comment="Warning card shown when the word list is longer than the speech model can read. Placeholders: how many words still reach the model, and how many there are in total.">Your list is longer than the speech model reads. About {fits} of your {count} words reach it; the rest are sent with every dictation and ignored. For a longer vocabulary use custom mappings — they are exact, work offline and cost nothing.</string>
