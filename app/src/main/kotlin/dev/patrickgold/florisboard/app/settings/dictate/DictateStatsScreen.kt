@@ -110,8 +110,8 @@ fun DictateStatsScreen() = FlorisScreen {
                 return@Column
             }
 
-            // --- Hero: estimated time saved vs typing ---
-            val savedSeconds = DictateStats.savedSeconds(words, spokenSeconds)
+            // --- Hero: estimated time saved vs typing (character-based since #20) ---
+            val savedSeconds = DictateStats.savedSeconds(chars, spokenSeconds)
             val savedText = formatDuration(savedSeconds.toLong())
             HeroCard(savedText = savedText)
 
