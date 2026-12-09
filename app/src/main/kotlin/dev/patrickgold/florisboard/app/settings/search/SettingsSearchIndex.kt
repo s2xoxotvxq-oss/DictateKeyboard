@@ -222,6 +222,9 @@ object SettingsSearchIndex {
         // Hand-added (fork customization #16): the correction-learning switch lives on
         // the dictionary screen, under the two lists it writes into.
         SettingsSearchEntry(R.string.dictate__auto_learn_title, R.string.dictate__settings_dictionary_title, Routes.Settings.DictateDictionary, parentRes = R.string.dictate__title, anchor = "dictate__auto_learn_title"),
+        // Hand-added (fork customization #20): the learning record row sits under the
+        // learning switch on the dictionary tab; its own screen hangs off that row.
+        SettingsSearchEntry(R.string.dictate__learned_title, R.string.dictate__settings_dictionary_title, Routes.Settings.DictateDictionary, parentRes = R.string.dictate__title, anchor = "dictate__learned_title"),
         SettingsSearchEntry(R.string.dictate__mappings_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__mappings_title"),
         SettingsSearchEntry(R.string.dictate__push_to_talk_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__push_to_talk_title"),
         SettingsSearchEntry(R.string.dictate__realtime_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__realtime_title"),
