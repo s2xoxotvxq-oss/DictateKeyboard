@@ -43,10 +43,7 @@ import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -60,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,6 +77,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.os.ConfigurationCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisAppActivity
@@ -88,6 +89,8 @@ import dev.patrickgold.florisboard.app.LocalNavController
 import dev.patrickgold.florisboard.dictate.cloud.DictateCloud
 import dev.patrickgold.florisboard.dictate.ui.DictateWaveform
 import dev.patrickgold.florisboard.app.settings.dictate.ProviderSetupHandoff
+import dev.patrickgold.florisboard.app.settings.dictate.isOverlayServiceEnabled
+import dev.patrickgold.florisboard.app.settings.dictate.openAccessibilitySettings
 import dev.patrickgold.florisboard.app.settings.dictate.modelLanguagesAndSize
 import dev.patrickgold.florisboard.app.settings.dictate.providerIcon
 import dev.patrickgold.florisboard.app.Routes
@@ -149,9 +152,28 @@ fun SetupScreen() = FlorisScreen {
         isProviderConfigured(accounts, activeProviderId) { LocalModelManager.isInstalled(context, it) }
     }
     var providerSkipped by rememberSaveable { mutableStateOf(false) }
-    // The floating-button step is optional and has no completion signal of its own, so (like the
-    // provider step) a flag lets the user move past it to the final page once they've decided.
-    var floatingButtonStepPassed by rememberSaveable { mutableStateOf(false) }
+    // The floating button is the main entrance since #18: the wizard no longer requires the
+    // keyboard. The bubble is ready once the in-app toggle is on AND the accessibility service
+    // behind it is enabled in the system settings. The service state has no observable of its own,
+    // so it is re-read whenever this screen resumes — the same pattern the floating-button
+    // settings screen uses — which is what makes returning from the system settings update the
+    // step (and advance the wizard) on its own.
+    val isFloatingButtonEnabled by prefs.dictate.floatingButtonEnabled.collectAsState()
+    var isBubbleServiceEnabled by remember { mutableStateOf(isOverlayServiceEnabled(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isBubbleServiceEnabled = isOverlayServiceEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // Both the bubble step and the (optional) keyboard step can be postponed, so (like the
+    // provider step) a flag each lets the user move past them to the final page once decided.
+    var bubbleSkipped by rememberSaveable { mutableStateOf(false) }
+    var keyboardStepPassed by rememberSaveable { mutableStateOf(false) }
 
     val requestNotification =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
@@ -182,8 +204,12 @@ fun SetupScreen() = FlorisScreen {
         isProviderConfigured,
         providerSkipped,
         { providerSkipped = true },
-        floatingButtonStepPassed,
-        { floatingButtonStepPassed = true },
+        isFloatingButtonEnabled,
+        isBubbleServiceEnabled,
+        bubbleSkipped,
+        { bubbleSkipped = true },
+        keyboardStepPassed,
+        { keyboardStepPassed = true },
         accounts,
         context,
         navController,
@@ -245,8 +271,12 @@ private fun FlorisScreenScope.content(
     isProviderConfigured: Boolean,
     providerSkipped: Boolean,
     onSkipProvider: () -> Unit,
-    floatingButtonStepPassed: Boolean,
-    onPassFloatingButton: () -> Unit,
+    isFloatingButtonEnabled: Boolean,
+    isBubbleServiceEnabled: Boolean,
+    bubbleSkipped: Boolean,
+    onSkipBubble: () -> Unit,
+    keyboardStepPassed: Boolean,
+    onPassKeyboard: () -> Unit,
     accounts: ProviderAccounts,
     context: Context,
     navController: NavController,
@@ -256,15 +286,18 @@ private fun FlorisScreenScope.content(
     scope: CoroutineScope,
 ) {
 
+    // The bubble is the entrance (#18): microphone and the floating button are what setup must
+    // deliver, the provider is the guidance after them, and the keyboard is an optional extra at
+    // the end — enabling or selecting it is never a condition for finishing setup.
+    val isBubbleReady = isFloatingButtonEnabled && isBubbleServiceEnabled
+    val isKeyboardSetUp = isFlorisBoardEnabled && isFlorisBoardSelected
+
     fun targetStep(): Int = when {
-        !isFlorisBoardEnabled -> Steps.EnableIme.id
-        !isFlorisBoardSelected -> Steps.SelectIme.id
         !isMicGranted -> Steps.GrantMicPermission.id
         hasNotificationPermission == NotificationPermissionState.NOT_SET && AndroidVersion.ATLEAST_API33_T -> Steps.SelectNotification.id
+        !isBubbleReady && !bubbleSkipped -> Steps.FloatingButton.id
         !isProviderConfigured && !providerSkipped -> Steps.SetUpProvider.id
-        // Land on the optional floating-button step first, only moving on to the final page once the
-        // user has explicitly decided to skip it or set it up.
-        !floatingButtonStepPassed -> Steps.FloatingButton.id
+        !isKeyboardSetUp && !keyboardStepPassed -> Steps.KeyboardOptional.id
         else -> Steps.FinishUp.id
     }
 
@@ -276,7 +309,8 @@ private fun FlorisScreenScope.content(
         LaunchedEffect(
             isFlorisBoardEnabled, isFlorisBoardSelected, isMicGranted,
             hasNotificationPermission, isProviderConfigured, providerSkipped,
-            floatingButtonStepPassed,
+            isFloatingButtonEnabled, isBubbleServiceEnabled, bubbleSkipped,
+            keyboardStepPassed,
         ) {
             stepState.setCurrentAuto(targetStep())
         }
@@ -287,11 +321,9 @@ private fun FlorisScreenScope.content(
             while (true) {
                 delay(200L)
                 val isEnabled = InputMethodUtils.isFlorisboardEnabled(context)
-                if (stepState.getCurrentAuto().value == Steps.EnableIme.id &&
+                if (stepState.getCurrentAuto().value == Steps.KeyboardOptional.id &&
                     stepState.getCurrentManual().value == -1 &&
                     !isFlorisBoardEnabled &&
-                    !isFlorisBoardSelected &&
-                    hasNotificationPermission == NotificationPermissionState.NOT_SET &&
                     isEnabled
                 ) {
                     context.launchActivity(FlorisAppActivity::class) {
@@ -315,7 +347,10 @@ private fun FlorisScreenScope.content(
             },
             steps = steps(
                 context, navController, requestNotification, requestMic,
-                isProviderConfigured, onSkipProvider, onPassFloatingButton, accounts, scope,
+                isProviderConfigured, onSkipProvider,
+                isFlorisBoardEnabled, isFlorisBoardSelected,
+                isFloatingButtonEnabled, isBubbleServiceEnabled,
+                onSkipBubble, onPassKeyboard, accounts, scope,
             ),
             footer = {
                 footer(context)
@@ -353,7 +388,12 @@ private fun PreferenceUiScope<FlorisPreferenceModel>.steps(
     requestMic: ManagedActivityResultLauncher<String, Boolean>,
     isProviderConfigured: Boolean,
     onSkipProvider: () -> Unit,
-    onPassFloatingButton: () -> Unit,
+    isFlorisBoardEnabled: Boolean,
+    isFlorisBoardSelected: Boolean,
+    isFloatingButtonEnabled: Boolean,
+    isBubbleServiceEnabled: Boolean,
+    onSkipBubble: () -> Unit,
+    onPassKeyboard: () -> Unit,
     accounts: ProviderAccounts,
     scope: CoroutineScope,
 ): List<FlorisStep> {
@@ -396,31 +436,12 @@ private fun PreferenceUiScope<FlorisPreferenceModel>.steps(
 
     return listOfNotNull(
         FlorisStep(
-            id = Steps.EnableIme.id,
-            title = stringRes(R.string.setup__enable_ime__title),
-            // The app greets with its waveform rather than a keyboard glyph — the same animation the
-            // "What's new" tour opens with, so the two screens rhyme from the first second.
-            art = { SetupWelcomeWave() },
-        ) {
-            StepText(stringRes(R.string.setup__enable_ime__description))
-            StepButton(label = stringRes(R.string.setup__enable_ime__open_settings_btn)) {
-                InputMethodUtils.showImeEnablerActivity(context)
-            }
-        },
-        FlorisStep(
-            id = Steps.SelectIme.id,
-            title = stringRes(R.string.setup__select_ime__title),
-            icon = Icons.Default.SwapHoriz,
-        ) {
-            StepText(stringRes(R.string.setup__select_ime__description))
-            StepButton(label = stringRes(R.string.setup__select_ime__switch_keyboard_btn)) {
-                InputMethodUtils.showImePicker(context)
-            }
-        },
-        FlorisStep(
             id = Steps.GrantMicPermission.id,
             title = stringRes(R.string.setup__grant_mic_permission__title),
-            icon = Icons.Default.Mic,
+            // The app greets with its waveform rather than a keyboard glyph — the same animation the
+            // "What's new" tour opens with, so the two screens rhyme from the first second. The wave
+            // moved here with the first step when the keyboard steps stopped opening the wizard (#18).
+            art = { SetupWelcomeWave() },
         ) {
             StepText(stringRes(R.string.setup__grant_mic_permission__description))
             StepButton(stringRes(R.string.setup__grant_mic_permission__btn)) {
@@ -440,6 +461,57 @@ private fun PreferenceUiScope<FlorisPreferenceModel>.steps(
             }
         } else null,
         FlorisStep(
+            id = Steps.FloatingButton.id,
+            title = stringRes(R.string.setup__floating_button__title),
+            icon = Icons.Default.Adjust,
+        ) {
+            StepText(stringRes(R.string.setup__floating_button__intro))
+            Spacer(modifier = Modifier.height(8.dp))
+            // The note above the button is the disclosure: it says what the accessibility service
+            // is for before the button opens the system settings, so — unlike the settings screen,
+            // which shows the same explanation as a dialog first — the button here can go straight
+            // to the settings. Turning the in-app toggle on is part of the same tap, so the bubble
+            // appears as soon as the service is enabled and nothing else is left to find.
+            StepText(stringRes(R.string.setup__floating_button__accessibility_note))
+            when {
+                isBubbleServiceEnabled && isFloatingButtonEnabled -> {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StepText(stringRes(R.string.setup__floating_button__ready))
+                }
+                isBubbleServiceEnabled -> {
+                    StepButton(label = stringRes(R.string.setup__floating_button__enable_btn)) {
+                        scope.launch {
+                            this@steps.prefs.dictate.floatingButtonEnabled.set(true)
+                        }
+                    }
+                }
+                else -> {
+                    StepButton(label = stringRes(R.string.setup__floating_button__open_accessibility_btn)) {
+                        scope.launch {
+                            this@steps.prefs.dictate.floatingButtonEnabled.set(true)
+                        }
+                        openAccessibilitySettings(context)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            StepText(
+                text = stringRes(R.string.setup__floating_button__optional_note),
+                fontStyle = FontStyle.Italic,
+            )
+            TextButton(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 4.dp),
+                onClick = onSkipBubble,
+            ) {
+                Text(
+                    text = stringRes(R.string.setup__floating_button__skip_btn),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        FlorisStep(
             id = Steps.SetUpProvider.id,
             title = stringRes(R.string.setup__provider__title),
         ) {
@@ -456,37 +528,37 @@ private fun PreferenceUiScope<FlorisPreferenceModel>.steps(
             )
         },
         FlorisStep(
-            id = Steps.FloatingButton.id,
-            title = stringRes(R.string.setup__floating_button__title),
-            icon = Icons.Default.Adjust,
+            id = Steps.KeyboardOptional.id,
+            title = stringRes(R.string.setup__keyboard__title),
+            icon = Icons.Default.Keyboard,
         ) {
-            StepText(stringRes(R.string.setup__floating_button__intro))
-            Spacer(modifier = Modifier.height(8.dp))
-            StepText(stringRes(R.string.setup__floating_button__accessibility_note))
-            Spacer(modifier = Modifier.height(8.dp))
-            StepText(
-                text = stringRes(R.string.setup__floating_button__optional_note),
-                fontStyle = FontStyle.Italic,
-            )
-            StepButton(label = stringRes(R.string.setup__floating_button__btn)) {
-                // Finishing setup flips isImeSetUp, which resets the nav back stack to Home; the flag
-                // makes FlorisAppActivity continue on to the floating-button settings afterwards.
-                scope.launch {
-                    this@steps.prefs.internal.openFloatingButtonAfterSetup.set(true)
-                    this@steps.prefs.internal.isImeSetUp.set(true)
+            StepText(stringRes(R.string.setup__keyboard__description))
+            when {
+                isFlorisBoardEnabled && isFlorisBoardSelected -> {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StepText(stringRes(R.string.setup__keyboard__ready))
                 }
-                navController.navigate(Routes.Settings.Home) {
-                    popUpTo(Routes.Setup.Screen) { inclusive = true }
+                // Straight to the system screens, as on the steps before: the input-method
+                // settings to enable, the input selector to switch.
+                isFlorisBoardEnabled -> {
+                    StepButton(label = stringRes(R.string.setup__select_ime__switch_keyboard_btn)) {
+                        InputMethodUtils.showImePicker(context)
+                    }
+                }
+                else -> {
+                    StepButton(label = stringRes(R.string.setup__enable_ime__open_settings_btn)) {
+                        InputMethodUtils.showImeEnablerActivity(context)
+                    }
                 }
             }
             TextButton(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .padding(top = 4.dp),
-                onClick = onPassFloatingButton,
+                onClick = onPassKeyboard,
             ) {
                 Text(
-                    text = stringRes(R.string.setup__floating_button__skip_btn),
+                    text = stringRes(R.string.setup__keyboard__skip_btn),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1186,11 +1258,11 @@ private fun ChoiceCard(
 }
 
 private sealed class Steps(val id: Int) {
-    data object EnableIme : Steps(id = 1)
-    data object SelectIme : Steps(id = 2)
     data object GrantMicPermission : Steps(id = 3)
     data object SelectNotification : Steps(id = 4)
     data object SetUpProvider : Steps(id = 5)
     data object FloatingButton : Steps(id = 6)
     data object FinishUp : Steps(id = 7)
+    // The keyboard as one optional step (#18); ids 1 and 2 were its two mandatory steps before.
+    data object KeyboardOptional : Steps(id = 8)
 }
