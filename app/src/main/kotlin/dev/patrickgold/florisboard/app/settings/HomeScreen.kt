@@ -16,29 +16,29 @@
 
 package dev.patrickgold.florisboard.app.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
-import androidx.compose.material.icons.filled.SmartButton
 import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Card
@@ -55,8 +55,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.LocalNavController
@@ -84,14 +88,44 @@ import org.florisboard.lib.compose.stringRes
  * The full settings list (customization #10): this was the settings top until #10 gave the
  * Settings tab a small hub of its own (see [SettingsRootScreen]). It moved here almost unchanged —
  * the stats summary card, the Dictate row with its transcribe-a-file shortcut, the search action
- * and all fourteen list rows — behind the hub's "Other" row, so nothing that used to be reachable
+ * and the list rows — behind the hub's "Other" row, so nothing that used to be reachable
  * from the top is lost. The IME warning cards that used to sit at its top were removed in #18.
+ * In #20 the keyboard's own four rows (Keyboard / Smartbar / Gestures / Clipboard) left the
+ * list — the screens themselves are untouched — the preview field went away, and the stats
+ * card took the plain surface colour of the rows under it.
  */
 @Composable
 fun SettingsAllScreen() = FlorisScreen {
     title = stringRes(R.string.settings__other__title)
     navigationIconVisible = false
-    previewFieldVisible = true
+    // No preview field here (#20): "Try settings" is a keyboard try-out, and this screen is
+    // reached from the settings tab, not from the keyboard — the field sat below the tab bar
+    // as a leftover part. The keyboard screens keep theirs.
+    previewFieldVisible = false
+    // Like the other tab screens (#20): no reserved icon column in the rows. With it, every
+    // row carried an empty gutter on its left that read as a part left behind by mistake.
+    iconSpaceReserved = false
+
+    // The character's small round face beside the title, the same form as the other tab
+    // screens' headings (#20).
+    titleContent = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(DictateHomeCharacterDrawable),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringRes(R.string.settings__other__title),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 
     bottomBar { DictateBottomBar(DictateTab.SETTINGS) }
 
@@ -154,19 +188,24 @@ fun SettingsAllScreen() = FlorisScreen {
 
         // Passive dictation-stats summary (issue #142): appears once the user has dictated, taps through
         // to the full statistics screen. No interruption — just a glanceable "time saved".
+        // The estimate is character-based since #20 (see DictateStats.TYPING_CPM): the word
+        // count it used before is whitespace-delimited, so for Japanese it sat at 0s forever.
         val statDictations by prefs.dictate.statsDictations.collectAsState()
-        val statWords by prefs.dictate.statsWords.collectAsState()
+        val statChars by prefs.dictate.statsChars.collectAsState()
         val statSpoken by prefs.dictate.statsSpokenSeconds.collectAsState()
         if (statDictations > 0L) {
-            val saved = DictateStats.savedSeconds(statWords, statSpoken)
+            val saved = DictateStats.savedSeconds(statChars, statSpoken)
             Card(
                 modifier = Modifier
                     .padding(8.dp)
                     .fillMaxWidth()
                     .clickable { navController.navigate(Routes.Settings.DictateStats) },
+                // The plain surface colour since #20: this card was the only tinted one on
+                // the screen, which made it read as a warning rather than a summary. It now
+                // sits on the same white as the rows under it.
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             ) {
                 Row(
@@ -180,7 +219,7 @@ fun SettingsAllScreen() = FlorisScreen {
                         Text(
                             stringRes(R.string.dictate__stats_time_saved),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                         )
                         // Emphasized time + count on one line.
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -266,30 +305,15 @@ fun SettingsAllScreen() = FlorisScreen {
             title = stringRes(R.string.settings__theme__title),
             onClick = { navController.navigate(Routes.Settings.Theme) },
         )
-        Preference(
-            icon = Icons.Outlined.Keyboard,
-            title = stringRes(R.string.settings__keyboard__title),
-            onClick = { navController.navigate(Routes.Settings.Keyboard) },
-        )
-        Preference(
-            icon = Icons.Default.SmartButton,
-            title = stringRes(R.string.settings__smartbar__title),
-            onClick = { navController.navigate(Routes.Settings.Smartbar) },
-        )
+        // The keyboard's own four rows (Keyboard / Smartbar / Gestures / Clipboard) are not
+        // listed here any more (#20, the owner's decision): dictation runs through the
+        // floating button beside the keyboard the owner already uses, so those screens had
+        // no way to be reached for in this list. Only the rows are gone — the screens, their
+        // routes and their settings are untouched, and settings search still lands on them.
         Preference(
             icon = Icons.Default.Spellcheck,
             title = stringRes(R.string.settings__typing__title),
             onClick = { navController.navigate(Routes.Settings.Typing) },
-        )
-        Preference(
-            icon = Icons.Default.Gesture,
-            title = stringRes(R.string.settings__gestures__title),
-            onClick = { navController.navigate(Routes.Settings.Gestures) },
-        )
-        Preference(
-            icon = Icons.AutoMirrored.Outlined.Assignment,
-            title = stringRes(R.string.settings__clipboard__title),
-            onClick = { navController.navigate(Routes.Settings.Clipboard) },
         )
         Preference(
             icon = Icons.Default.SentimentSatisfiedAlt,
