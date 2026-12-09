@@ -22,7 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Cloud
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
@@ -84,6 +86,27 @@ fun SettingsRootScreen() = FlorisScreen {
     navigationIconVisible = false
     previewFieldVisible = false
     iconSpaceReserved = false
+
+    // The character's small round face beside the title, the same form as the other tab
+    // screens' headings (#20).
+    titleContent = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(DictateHomeCharacterDrawable),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringRes(R.string.settings__title),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 
     val navController = LocalNavController.current
     val prefs by FlorisPreferenceStore
@@ -188,6 +211,8 @@ fun SettingsRootScreen() = FlorisScreen {
                     HorizontalDivider(color = accent.copy(alpha = 0.4f))
                     // The icon is Pon-chan and fixed (design ver.1): shown, not changeable — no
                     // click action, the row only says what the button currently looks like.
+                    // Shown round since #20, the one form the character's face takes in the
+                    // settings screens (the headings' small round icon is the same crop).
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -200,7 +225,7 @@ fun SettingsRootScreen() = FlorisScreen {
                             contentDescription = null,
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(RoundedCornerShape(8.dp)),
+                                .clip(CircleShape),
                             contentScale = ContentScale.Crop,
                         )
                         Column(modifier = Modifier.weight(1f)) {
