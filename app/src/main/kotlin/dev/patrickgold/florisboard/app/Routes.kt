@@ -81,6 +81,7 @@ import dev.patrickgold.florisboard.app.settings.dictate.DictateRecordingScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateRewordingScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateDictionaryScreen
+import dev.patrickgold.florisboard.app.settings.dictate.DictateLearnedWordsScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateHistoryScreen
 import dev.patrickgold.florisboard.app.settings.dictate.DictateStatsScreen
 import dev.patrickgold.florisboard.app.settings.dictionary.DictionaryScreen
@@ -201,6 +202,11 @@ object Routes {
         @Serializable
         @Deeplink("settings/dictate/dictionary")
         object DictateDictionary
+
+        // What the correction learning added, and undoing one lesson at a time (#20).
+        @Serializable
+        @Deeplink("settings/dictate/dictionary/learned")
+        object DictateLearned
 
         @Serializable
         @Deeplink("settings/dictate/floating-button")
@@ -444,6 +450,7 @@ object Routes {
             composableWithDeepLink(Settings.DictateStats::class) { DictateStatsScreen() }
             composableWithDeepLink(Settings.DictateHistory::class) { DictateHistoryScreen() }
             composableWithDeepLink(Settings.DictateDictionary::class) { DictateDictionaryScreen() }
+            composableWithDeepLink(Settings.DictateLearned::class) { DictateLearnedWordsScreen() }
             composableWithDeepLink(Settings.DictateFloatingButton::class) { DictateFloatingButtonScreen() }
             composableWithDeepLink(Settings.DictateFloatingButtonApps::class) { DictateFloatingButtonAppsScreen() }
             composableWithDeepLink(Settings.DictatePrompts::class) { navBackStack ->
