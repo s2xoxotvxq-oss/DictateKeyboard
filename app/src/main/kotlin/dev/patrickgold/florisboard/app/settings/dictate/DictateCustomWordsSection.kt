@@ -76,14 +76,15 @@ import org.florisboard.lib.compose.stringRes
  * dialog rather than as rows beside it: they are two more ways of filling the same field, and a
  * settings screen that lists them separately makes one feature look like three.
  *
- * What the row and the dialog say about cost is the other half. This list is appended to the
+ * What the dialog says about cost is the other half. This list is appended to the
  * transcription prompt on **every** request, the speech model truncates that prompt at a fixed number
  * of tokens, and nothing anywhere used to say so. A word past the end is not a slow word, it is a word
- * that does nothing while still being sent. So the summary line states the cost, the dialog restates
- * it live while you paste, and a line of small text below the buttons says what that costs — grey while
+ * that does nothing while still being sent. So the dialog states the cost live while you paste, and a
+ * line of small text below the buttons says what that costs — grey while
  * the list is only filling up, red once it is past the line and words are actually being dropped,
  * pointing at custom mappings for the vocabulary that will never fit. All of it inside the dialog:
- * the screen behind is a list of settings, not the place to explain one. See [CustomWordList] for why
+ * the screen behind is a list of settings, not the place to explain one. The row itself only carries
+ * the word count since #20, like the words-to-cut row beside it. See [CustomWordList] for why
  * the budget is what it is.
  */
 @Composable
@@ -93,7 +94,6 @@ internal fun PreferenceUiScope<FlorisPreferenceModel>.CustomWordsSection(pref: P
 
     val raw by pref.collectAsState()
     val words = remember(raw) { CustomWordList.parse(raw) }
-    val tokens = remember(words) { CustomWordList.estimateTokens(words) }
 
     // The editor's text while it is open. Saveable because the file picker is another activity, and a
     // low-memory device may rebuild this one underneath it.
@@ -138,18 +138,12 @@ internal fun PreferenceUiScope<FlorisPreferenceModel>.CustomWordsSection(pref: P
         icon = Icons.Default.MenuBook,
         modifier = Modifier.settingsSearchAnchor("dictate__custom_words_title"),
         title = stringRes(R.string.dictate__custom_words_title),
-        // What the list costs belongs on the row itself: it is the only number that explains both the
-        // cap and why a word that is in the list still does not arrive.
-        summary = if (words.isEmpty()) {
-            stringRes(R.string.dictate__custom_words_summary_empty)
-        } else {
-            stringRes(
-                R.string.dictate__custom_words_summary,
-                "count" to words.size,
-                "tokens" to tokens,
-                "budget" to CustomWordList.TOKEN_BUDGET,
-            )
-        },
+        // Just the count since #20: the dictionary tab's rows all answer "how many" the same
+        // way (the words-to-cut row beside this one always did), and a description here made
+        // the two rows read as different kinds of thing. What the list costs has not gone
+        // away — the editor dialog still states it live, which is also where it can be acted
+        // on; the row is a door, not the place to explain the budget.
+        summary = stringRes(R.string.dictate__custom_words_summary_count, "count" to words.size),
         onClick = { editorText = raw },
     )
 
