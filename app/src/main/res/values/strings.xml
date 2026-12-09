@@ -293,8 +293,6 @@
     <string name="settings__system_default" comment="General string which is used when a preference has the system default value set">System default</string>
 
     <string name="settings__home__title" comment="Title of the Home screen">Welcome to {app_name}</string>
-    <string name="settings__home__ime_not_enabled" comment="Error message shown in Home fragment when the keyboard is not enabled in the system">{app_name} is not enabled in the system and thus won\'t be available as an input method in the input picker. Click here to resolve this issue.</string>
-    <string name="settings__home__ime_not_selected" comment="Warning message shown in Home fragment when the keyboard is not selected as the default keyboard">{app_name} is not selected as the default input method. Click here to resolve this issue.</string>
 
     <string name="settings__search__title" comment="Title of the settings search screen">Search settings</string>
     <string name="settings__search__placeholder" comment="Placeholder in the settings search field">Search settings…</string>
@@ -1343,16 +1341,23 @@
     <string name="setup__provider__other_provider_hint">Advanced: pick another service instead of Groq. You\'ll need an API key from that provider.</string>
 
     <string name="setup__finish_up__title">You\'re all set!</string>
-    <string name="setup__finish_up__description_p1">{app_name} is ready. Switch to it with the keyboard switcher, tap the microphone, and start speaking.</string>
+    <string name="setup__finish_up__description_p1">{app_name} is ready. Tap the floating button over any app and start speaking — the keyboard you already use stays exactly as it is.</string>
     <string name="setup__finish_up__description_p2">You can change languages, the AI provider and everything else anytime in the settings. If you ever run into a problem or have an idea, reach out from the about screen!</string>
     <string name="setup__finish_up__add_key_hint">Tip: you haven\'t added an AI key yet. Add one anytime in Settings → Dictate → AI providers to start dictating.</string>
     <string name="setup__finish_up__finish_btn">Start using Dictate</string>
     <string name="setup__floating_button__btn" comment="Onboarding button that opens the floating-button settings">Set up the floating button</string>
-    <string name="setup__floating_button__title" comment="Title of the optional floating-button onboarding step">Dictate anywhere (optional)</string>
+    <string name="setup__floating_button__title" comment="Title of the floating-button onboarding step">Dictate anywhere</string>
     <string name="setup__floating_button__intro" comment="Explanation on the optional floating-button onboarding step">The floating button puts a small dictation bubble over any app, so you can speak into any text field without switching keyboards.</string>
-    <string name="setup__floating_button__accessibility_note" comment="Transparency note about the accessibility service the floating button relies on">To do this, {app_name} uses Android\'s accessibility settings — that\'s how the bubble can show over other apps and insert the transcribed text for you. The next screen guides you through enabling it.</string>
-    <string name="setup__floating_button__optional_note" comment="Reassurance that the floating button is optional">This is completely optional — skip it if you just want to use {app_name} as a full keyboard. You can always set it up later in the settings.</string>
-    <string name="setup__floating_button__skip_btn" comment="Button to skip the optional floating-button step">Skip — I\'ll use the keyboard</string>
+    <string name="setup__floating_button__accessibility_note" comment="Transparency note about the accessibility service the floating button relies on">To do this, {app_name} uses Android\'s accessibility settings — that\'s how the bubble can show over other apps and insert the transcribed text for you. The button below opens those settings directly.</string>
+    <string name="setup__floating_button__optional_note" comment="Note that the floating button can also be set up later">You can also set this up later anytime in the settings, under “Floating button”.</string>
+    <string name="setup__floating_button__skip_btn" comment="Button to postpone the floating-button onboarding step">Set up later</string>
+    <string name="setup__floating_button__open_accessibility_btn" comment="Onboarding button that opens the system accessibility settings directly">Open accessibility settings</string>
+    <string name="setup__floating_button__enable_btn" comment="Onboarding button that turns the floating button on when its service is already enabled">Show the floating button</string>
+    <string name="setup__floating_button__ready" comment="Shown on the floating-button onboarding step once the button can be used">The floating button is ready — it appears over other apps.</string>
+    <string name="setup__keyboard__title" comment="Title of the optional keyboard onboarding step">Also use it as a keyboard (optional)</string>
+    <string name="setup__keyboard__description" comment="Onboarding: the keyboard is an extra; the floating button works with any keyboard">Not required: the floating button works with the keyboard you already use. If you would also like to type with {app_name} as a full keyboard, enable and select it here.</string>
+    <string name="setup__keyboard__ready" comment="Shown on the optional keyboard step once the keyboard is enabled and selected">{app_name} is enabled and selected as your keyboard.</string>
+    <string name="setup__keyboard__skip_btn" comment="Button to skip the optional keyboard onboarding step">Skip — the button is enough</string>
 
     <!-- Physical keyboard -->
     <string name="physical_keyboard__title">Physical keyboard</string>
