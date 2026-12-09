@@ -59,7 +59,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.ModelTraining
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Vibration
@@ -428,8 +428,9 @@ private fun HistoryNumberField(
 }
 
 /**
- * Sub-screen (issue #153): input formatting & vocabulary — the style prompt, custom words appended to the
- * transcription prompt, and the deterministic find-and-replace mappings.
+ * Sub-screen (issue #153): input formatting — the style prompt and the deterministic
+ * find-and-replace mappings. The vocabulary itself (custom words, words to cut, correction
+ * learning) moved to the dictionary tab in fork customization #19; one row below points there.
  */
 @Composable
 fun DictateFormattingScreen() = FlorisScreen {
@@ -456,23 +457,14 @@ fun DictateFormattingScreen() = FlorisScreen {
             customPref = prefs.dictate.stylePromptCustom,
             customPlaceholder = stringRes(R.string.dictate__style_prompt_custom_placeholder),
         )
-        // The editor, what the list costs on every request, and the file import/export (issue #389).
-        CustomWordsSection(prefs.dictate.customWords)
-        // The owner's own cut list (fork customization #15), beside the vocabulary list it is
-        // edited like. The words are cut by the filler cut, whose switch stays on the output
-        // screen with the other output transforms — this row only holds the list.
-        CustomFillersSection(prefs.dictate.customFillers)
-        // Correction learning (fork customization #16): the one switch for learning from
-        // hand fixes, beside the two lists it writes into — a corrected word lands in the
-        // custom words above, a deleted word in the words to cut. Its own switch rather
-        // than a share of either list's, because learning is a behaviour of its own: the
-        // lists stay fully usable by hand with it off.
-        SwitchPreference(
-            prefs.dictate.autoLearnCorrections,
-            icon = Icons.Default.School,
-            modifier = Modifier.settingsSearchAnchor("dictate__auto_learn_title"),
-            title = stringRes(R.string.dictate__auto_learn_title),
-            summary = stringRes(R.string.dictate__auto_learn_summary),
+        // The vocabulary lists and the learning switch moved to the dictionary tab (#19):
+        // one row points there instead of a second copy of the editors, so a word can only
+        // ever be edited in one place.
+        Preference(
+            icon = Icons.Default.MenuBook,
+            title = stringRes(R.string.dictate__settings_dictionary_title),
+            summary = stringRes(R.string.dictate__dictionary_moved_summary),
+            onClick = { navController.navigate(Routes.Settings.DictateDictionary) },
         )
         Preference(
             icon = Icons.Default.SwapHoriz,
