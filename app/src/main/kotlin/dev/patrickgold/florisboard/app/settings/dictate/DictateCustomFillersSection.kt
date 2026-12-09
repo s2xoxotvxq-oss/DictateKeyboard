@@ -73,11 +73,10 @@ internal fun PreferenceUiScope<FlorisPreferenceModel>.CustomFillersSection(pref:
         icon = Icons.Default.ContentCut,
         modifier = Modifier.settingsSearchAnchor("dictate__custom_fillers_title"),
         title = stringRes(R.string.dictate__custom_fillers_title),
-        summary = if (words.isEmpty()) {
-            stringRes(R.string.dictate__custom_fillers_summary_empty)
-        } else {
-            stringRes(R.string.dictate__custom_fillers_summary, "count" to words.size)
-        },
+        // The count in every state since #20 (an empty list reads "0"), so this row and the
+        // custom-words row above it answer "how many" in exactly the same shape. How the
+        // list works is explained inside the editor dialog, where it can be acted on.
+        summary = stringRes(R.string.dictate__custom_fillers_summary, "count" to words.size),
         onClick = { editorText = raw },
     )
 
