@@ -210,18 +210,18 @@ object SettingsSearchIndex {
         SettingsSearchEntry(R.string.dictate__floating_button_enable_title, R.string.dictate__title, Routes.Settings.Dictate, anchor = "dictate__floating_button_enable_title"),
         SettingsSearchEntry(R.string.dictate__wear_title, R.string.dictate__title, Routes.Settings.Dictate, anchor = "dictate__wear_title"),
         SettingsSearchEntry(R.string.dictate__style_prompt_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title),
-        SettingsSearchEntry(R.string.dictate__custom_words_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title),
+        SettingsSearchEntry(R.string.dictate__custom_words_title, R.string.dictate__settings_dictionary_title, Routes.Settings.DictateDictionary, parentRes = R.string.dictate__title),
         // Hand-added (issue #389); the generator is lossy, so a rerun of it must be diffed before keeping.
         // Both point at the custom-words row: importing and exporting live inside its dialog, so the
         // row is where a search for either of them has to land.
-        SettingsSearchEntry(R.string.dictate__custom_words_import, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__custom_words_title"),
-        SettingsSearchEntry(R.string.dictate__custom_words_export, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__custom_words_title"),
-        // Hand-added (fork customization #15): the words-to-cut list lives on the formatting
-        // screen, under the custom-words list.
-        SettingsSearchEntry(R.string.dictate__custom_fillers_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__custom_fillers_title"),
+        SettingsSearchEntry(R.string.dictate__custom_words_import, R.string.dictate__settings_dictionary_title, Routes.Settings.DictateDictionary, parentRes = R.string.dictate__title, anchor = "dictate__custom_words_title"),
+        SettingsSearchEntry(R.string.dictate__custom_words_export, R.string.dictate__settings_dictionary_title, Routes.Settings.DictateDictionary, parentRes = R.string.dictate__title, anchor = "dictate__custom_words_title"),
+        // Hand-added (fork customization #15): the words-to-cut list lives on the dictionary
+        // screen (the dictionary tab since #19), under the custom-words list.
+        SettingsSearchEntry(R.string.dictate__custom_fillers_title, R.string.dictate__settings_dictionary_title, Routes.Settings.DictateDictionary, parentRes = R.string.dictate__title, anchor = "dictate__custom_fillers_title"),
         // Hand-added (fork customization #16): the correction-learning switch lives on
-        // the formatting screen, under the two lists it writes into.
-        SettingsSearchEntry(R.string.dictate__auto_learn_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__auto_learn_title"),
+        // the dictionary screen, under the two lists it writes into.
+        SettingsSearchEntry(R.string.dictate__auto_learn_title, R.string.dictate__settings_dictionary_title, Routes.Settings.DictateDictionary, parentRes = R.string.dictate__title, anchor = "dictate__auto_learn_title"),
         SettingsSearchEntry(R.string.dictate__mappings_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__mappings_title"),
         SettingsSearchEntry(R.string.dictate__push_to_talk_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__push_to_talk_title"),
         SettingsSearchEntry(R.string.dictate__realtime_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__realtime_title"),
