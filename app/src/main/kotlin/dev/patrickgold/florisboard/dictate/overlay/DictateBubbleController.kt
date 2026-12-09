@@ -235,6 +235,15 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
     /** The state of the previous emission, used to tell a successful finish (busy → idle) from a cancel. */
     private var prevState: DictateController.UiState = DictateController.UiState.Idle
 
+    /** When the last accepted tap happened; closer taps are dropped as the same tap (#20). */
+    private var lastTapAtMs = 0L
+
+    /**
+     * When the current resend offer (an Error state with the RESEND action) first appeared, or
+     * 0 while none is showing. Drives the [RESEND_WINDOW_MS] rule in [onTap] (#20).
+     */
+    private var resendOfferedAtMs = 0L
+
     /** The latest Recording state (timer source for the ticker), or null when not recording. */
     private var recordingState: DictateController.UiState.Recording? = null
 
@@ -403,6 +412,17 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
                     applyDim(false)
                 }
                 idleShownPrev = idleShown
+                // Stamp when a resend offer appears; [onTap] only re-sends inside its window
+                // (#20). Any other state closes the offer.
+                if (state is DictateController.UiState.Error &&
+                    state.action == DictateController.ErrorAction.RESEND
+                ) {
+                    if (resendOfferedAtMs == 0L) {
+                        resendOfferedAtMs = SystemClock.elapsedRealtime()
+                    }
+                } else {
+                    resendOfferedAtMs = 0L
+                }
                 prevState = state
             }
         }
@@ -2041,13 +2061,23 @@ if (!show) {
     }
 
     private fun onTap() {
+        // Rapid tapping is one tap (#20): without a minimum interval, a burst of taps walks the
+        // state machine through start → stop → resend → stop, each tap meaning something else,
+        // and the user is left with a button that no longer starts a recording.
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTapAtMs < TAP_DEBOUNCE_MS) return
+        lastTapAtMs = now
         if (floatingButtonTapBuzzes(context, prefs)) vibrateTap()
         val current = DictateController.state.value
         // Recovery (#160): if the previous floating-button dictation failed but its recording was kept
         // (e.g. a flaky signal dropped the upload), a tap re-sends that audio instead of starting a new
         // recording — so the dictation isn't lost just because the bubble has no resend chip of its own.
+        // The offer only stands for [RESEND_WINDOW_MS] (#20): after that the same tap starts a fresh
+        // dictation (which drops the kept audio, like any fresh start), so a stale offer — or the
+        // stop → resend loop a burst of taps ends in — can never lock new recordings out for good.
         if (current is DictateController.UiState.Error &&
-            current.action == DictateController.ErrorAction.RESEND
+            current.action == DictateController.ErrorAction.RESEND &&
+            (resendOfferedAtMs == 0L || now - resendOfferedAtMs < RESEND_WINDOW_MS)
         ) {
             service.startMicForeground()
             weStartedDictation = true
@@ -3488,6 +3518,21 @@ if (!show) {
     private companion object {
         private const val ERROR_HOLD_MS = 1800L
         private const val SUCCESS_HOLD_MS = 1700L
+
+        /**
+         * Taps closer together than this are one tap, not two (customization #20). Rapid-fire
+         * tapping used to walk the state machine through stop → resend → stop within a second,
+         * each tap doing something different from what the same tap did a moment earlier.
+         */
+        private const val TAP_DEBOUNCE_MS = 400L
+
+        /**
+         * How long a tap on a kept recording still means "send it again" (#160, customization
+         * #20). Past this, the offer has gone stale: the tap starts a fresh dictation instead,
+         * which drops the kept audio the way any fresh start does. Without the window, a user
+         * caught in the stop → RESEND loop had no tap left that would start a new recording.
+         */
+        private const val RESEND_WINDOW_MS = 30_000L
         private const val TICK_MS = 50L
         private const val AUTO_DIM_DELAY_MS = 3500L
 
