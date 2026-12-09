@@ -10,16 +10,41 @@
 
 package dev.patrickgold.florisboard.app.settings.dictate
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.app.LocalNavController
+import dev.patrickgold.florisboard.app.Routes
 import dev.patrickgold.florisboard.app.settings.DictateBottomBar
+import dev.patrickgold.florisboard.app.settings.DictateHomeCharacterDrawable
 import dev.patrickgold.florisboard.app.settings.DictateTab
 import dev.patrickgold.florisboard.app.settings.search.settingsSearchAnchor
+import dev.patrickgold.florisboard.dictate.DictateAutoLearn
 import dev.patrickgold.florisboard.lib.compose.FlorisScreen
+import dev.patrickgold.jetpref.datastore.model.collectAsState
+import dev.patrickgold.jetpref.datastore.ui.Preference
+import dev.patrickgold.jetpref.datastore.ui.PreferenceGroup
 import dev.patrickgold.jetpref.datastore.ui.SwitchPreference
 import org.florisboard.lib.compose.stringRes
 
@@ -34,11 +59,15 @@ import org.florisboard.lib.compose.stringRes
  * and [CustomFillersSection] moved as they were, anchors included, so settings search keeps
  * landing on the rows themselves. The formatting screen keeps a single row pointing here.
  *
- * One thing this screen cannot show yet: which words in the lists were learned automatically
- * and which were typed by hand. Learning (#16) writes straight into the two list prefs, with
- * no mark of where a word came from, so there is nothing to badge. The switch's summary says
- * where learned words land; telling them apart in the lists is future work (it needs a
- * provenance record in the prefs, which is a data change, not a layout one).
+ * Customization #20 added the learning record below the switch: what the learning added
+ * (kept in its own pref by [DictateAutoLearn], so the lists keep their plain shape), the
+ * newest three of it inline, and the full record one tap away, where a single lesson can
+ * be switched off or deleted. Words learned before the record existed have no entry —
+ * the lists carry no mark of where a word came from, so there is nothing honest to show
+ * for them — and neither do words the owner typed by hand.
+ *
+ * The heading carries the character's small round face, the same form the history tab's
+ * heading uses (#20) — the tab screens show the face one way, not as a square crop.
  */
 @Composable
 fun DictateDictionaryScreen() = FlorisScreen {
@@ -48,6 +77,26 @@ fun DictateDictionaryScreen() = FlorisScreen {
     iconSpaceReserved = false
 
     val prefs by FlorisPreferenceStore
+    val navController = LocalNavController.current
+
+    titleContent = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(DictateHomeCharacterDrawable),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringRes(R.string.dictate__settings_dictionary_title),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 
     bottomBar { DictateBottomBar(DictateTab.DICTIONARY) }
 
@@ -70,5 +119,44 @@ fun DictateDictionaryScreen() = FlorisScreen {
             title = stringRes(R.string.dictate__auto_learn_title),
             summary = stringRes(R.string.dictate__auto_learn_summary),
         )
+
+        // The learning record (#20): the door to everything the learning added, and the
+        // newest three lessons inline, so the bottom of this tab is not empty space and a
+        // wrong lesson is visible the next time the owner opens the tab. Both lead to the
+        // record screen, where a lesson can be switched off or its record deleted.
+        val recordRaw by prefs.dictate.autoLearnRecord.collectAsState()
+        val learned = remember(recordRaw) { DictateAutoLearn.parseRecord(recordRaw) }
+        Preference(
+            icon = Icons.Default.History,
+            modifier = Modifier.settingsSearchAnchor("dictate__learned_title"),
+            title = stringRes(R.string.dictate__learned_title),
+            summary = if (learned.isEmpty()) {
+                stringRes(R.string.dictate__learned_summary_empty)
+            } else {
+                stringRes(R.string.dictate__learned_summary_count, "count" to learned.size)
+            },
+            onClick = { navController.navigate(Routes.Settings.DictateLearned) },
+        )
+        if (learned.isNotEmpty()) {
+            PreferenceGroup(title = stringRes(R.string.dictate__learned_recent_title)) {
+                for (entry in learned.takeLast(3).asReversed()) {
+                    val kindLabel = when (entry.kind) {
+                        DictateAutoLearn.LearnedKind.WORD ->
+                            stringRes(R.string.dictate__custom_words_title)
+                        DictateAutoLearn.LearnedKind.CUT ->
+                            stringRes(R.string.dictate__custom_fillers_title)
+                    }
+                    Preference(
+                        icon = when (entry.kind) {
+                            DictateAutoLearn.LearnedKind.WORD -> Icons.Default.MenuBook
+                            DictateAutoLearn.LearnedKind.CUT -> Icons.Default.ContentCut
+                        },
+                        title = entry.word,
+                        summary = "$kindLabel · ${learnedEntryDate(entry.learnedAtMs)}",
+                        onClick = { navController.navigate(Routes.Settings.DictateLearned) },
+                    )
+                }
+            }
+        }
     }
 }
