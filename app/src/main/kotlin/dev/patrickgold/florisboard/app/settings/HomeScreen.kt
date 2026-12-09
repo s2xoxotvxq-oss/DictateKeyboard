@@ -64,7 +64,6 @@ import dev.patrickgold.florisboard.app.PreferenceRecovery
 import dev.patrickgold.florisboard.app.Routes
 import dev.patrickgold.florisboard.dictate.data.stats.DictateStats
 import dev.patrickgold.florisboard.lib.compose.FlorisScreen
-import dev.patrickgold.florisboard.lib.util.InputMethodUtils
 import dev.patrickgold.florisboard.lib.util.launchUrl
 import dev.patrickgold.jetpref.datastore.model.collectAsState
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -79,15 +78,14 @@ import java.text.NumberFormat
 import org.florisboard.lib.android.showLongToast
 import org.florisboard.lib.compose.FlorisErrorCard
 import org.florisboard.lib.compose.FlorisIconButton
-import org.florisboard.lib.compose.FlorisWarningCard
 import org.florisboard.lib.compose.stringRes
 
 /**
  * The full settings list (customization #10): this was the settings top until #10 gave the
  * Settings tab a small hub of its own (see [SettingsRootScreen]). It moved here almost unchanged —
- * IME warning cards, the stats summary card, the Dictate row with its transcribe-a-file shortcut,
- * the search action and all fourteen list rows — behind the hub's "Other" row, so nothing that
- * used to be reachable from the top is lost.
+ * the stats summary card, the Dictate row with its transcribe-a-file shortcut, the search action
+ * and all fourteen list rows — behind the hub's "Other" row, so nothing that used to be reachable
+ * from the top is lost. The IME warning cards that used to sit at its top were removed in #18.
  */
 @Composable
 fun SettingsAllScreen() = FlorisScreen {
@@ -110,23 +108,11 @@ fun SettingsAllScreen() = FlorisScreen {
     content {
         val isCollapsed by prefs.internal.homeIsBetaToolboxCollapsed.collectAsState()
 
-        val isFlorisBoardEnabled by InputMethodUtils.observeIsFlorisboardEnabled(foregroundOnly = true)
-        val isFlorisBoardSelected by InputMethodUtils.observeIsFlorisboardSelected(foregroundOnly = true)
-        if (!isFlorisBoardEnabled) {
-            FlorisErrorCard(
-                modifier = Modifier.padding(8.dp),
-                showIcon = false,
-                text = stringRes(R.string.settings__home__ime_not_enabled),
-                onClick = { InputMethodUtils.showImeEnablerActivity(context) },
-            )
-        } else if (!isFlorisBoardSelected) {
-            FlorisWarningCard(
-                modifier = Modifier.padding(8.dp),
-                showIcon = false,
-                text = stringRes(R.string.settings__home__ime_not_selected),
-                onClick = { InputMethodUtils.showImePicker(context) },
-            )
-        }
+        // No IME enabled/selected warning cards here any more (#18): dictation runs through the
+        // floating button alongside the keyboard the user already has, so a permanent red banner
+        // for a keyboard that was never asked for was the symbol of the forced-keyboard design.
+        // Enabling the keyboard lives quietly in the setup wizard's optional step and in the
+        // keyboard settings; nothing on this screen treats it as an error.
 
         // Settings that could not be read at start were kept instead of written over (#383). This is the
         // way back to them, offered until they are restored or discarded.
