@@ -23,8 +23,20 @@ object DictateStats {
     /** Days shown by the activity chart / kept in the rolling per-day store. */
     const val DAILY_WINDOW_DAYS = 7
 
-    /** Average phone typing speed (words per minute) — the baseline for the "time saved" estimate. */
+    /** Average phone typing speed (words per minute) for space-delimited languages. */
     const val TYPING_WPM = 40.0
+
+    /**
+     * Average phone typing speed in characters per minute — the baseline for the "time saved"
+     * estimate since customization #20. The estimate used to divide the *word* count by
+     * [TYPING_WPM], and the word count is whitespace-delimited, so a Japanese dictation (no
+     * spaces) counted as a single word and the saved time sat at zero no matter how much was
+     * dictated. Characters are counted the same way in every language, so the estimate now
+     * divides the character total instead. 60 characters per minute is the middle of the
+     * roughly 50–70 characters per minute generally cited for Japanese flick input on a
+     * phone — the honest comparison for dictating on the same phone.
+     */
+    const val TYPING_CPM = 60.0
 
     /** A single day's word count, for the activity chart. */
     data class DayBar(val epochDay: Long, val words: Long)
@@ -40,9 +52,13 @@ object DictateStats {
     private const val TIME_STEP_MIN = 300L   // 5h
     private const val COUNT_STEP = 100L
 
-    /** Estimated seconds saved versus typing the same words on a keyboard. */
-    fun savedSeconds(words: Long, spokenSeconds: Long): Double =
-        (words / TYPING_WPM * 60.0 - spokenSeconds).coerceAtLeast(0.0)
+    /**
+     * Estimated seconds saved versus typing the same text on this phone. Takes the lifetime
+     * *character* total (not words — see [TYPING_CPM]) since customization #20; the stored
+     * counters themselves are unchanged, only this estimate reads a different one.
+     */
+    fun savedSeconds(chars: Long, spokenSeconds: Long): Double =
+        (chars / TYPING_CPM * 60.0 - spokenSeconds).coerceAtLeast(0.0)
 
     /**
      * Records one successful dictation: bumps the counters, stamps first-use, extends the day streak and
@@ -76,7 +92,7 @@ object DictateStats {
      */
     private suspend fun checkMilestones(d: FlorisPreferenceModel.Dictate) {
         if (!d.statsMilestonesEnabled.get()) return
-        val savedMin = (savedSeconds(d.statsWords.get(), d.statsSpokenSeconds.get()) / 60.0).toLong()
+        val savedMin = (savedSeconds(d.statsChars.get(), d.statsSpokenSeconds.get()) / 60.0).toLong()
         // Highest reached threshold: 1h, then the largest multiple of 5h at/below the saved time.
         val timeMs = when {
             savedMin >= TIME_STEP_MIN -> (savedMin / TIME_STEP_MIN) * TIME_STEP_MIN
