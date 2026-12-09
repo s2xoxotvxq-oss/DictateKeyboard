@@ -110,4 +110,41 @@ class DictateAutoLearnTest : FunSpec({
         DictateAutoLearn.decode("no separators here") shouldBe null
         DictateAutoLearn.decode("") shouldBe null
     }
+
+    test("a word is removed from a list in the list's own style (#20)") {
+        DictateAutoLearn.removeWord("回転\n改善\n天気", "改善") shouldBe "回転\n天気"
+        DictateAutoLearn.removeWord("回転, 改善, 天気", "改善") shouldBe "回転, 天気"
+        DictateAutoLearn.removeWord("改善", "改善") shouldBe ""
+        DictateAutoLearn.removeWord("回転\n天気", "改善") shouldBe null
+    }
+
+    test("the learning record round-trips and refreshes a re-learned word (#20)") {
+        var raw = DictateAutoLearn.appendRecord("", DictateAutoLearn.LearnedKind.WORD, "改善", 100L)
+        raw = DictateAutoLearn.appendRecord(raw, DictateAutoLearn.LearnedKind.CUT, "えーと", 200L)
+        DictateAutoLearn.parseRecord(raw) shouldBe listOf(
+            DictateAutoLearn.LearnedEntry(100L, DictateAutoLearn.LearnedKind.WORD, "改善"),
+            DictateAutoLearn.LearnedEntry(200L, DictateAutoLearn.LearnedKind.CUT, "えーと"),
+        )
+        // Learning the same word again moves its entry to the newest lesson, not a copy.
+        raw = DictateAutoLearn.appendRecord(raw, DictateAutoLearn.LearnedKind.WORD, "改善", 300L)
+        DictateAutoLearn.parseRecord(raw) shouldBe listOf(
+            DictateAutoLearn.LearnedEntry(200L, DictateAutoLearn.LearnedKind.CUT, "えーと"),
+            DictateAutoLearn.LearnedEntry(300L, DictateAutoLearn.LearnedKind.WORD, "改善"),
+        )
+    }
+
+    test("a record entry can be deleted on its own (#20)") {
+        var raw = DictateAutoLearn.appendRecord("", DictateAutoLearn.LearnedKind.WORD, "改善", 100L)
+        raw = DictateAutoLearn.appendRecord(raw, DictateAutoLearn.LearnedKind.CUT, "えーと", 200L)
+        val entry = DictateAutoLearn.LearnedEntry(100L, DictateAutoLearn.LearnedKind.WORD, "改善")
+        DictateAutoLearn.parseRecord(DictateAutoLearn.removeRecordEntry(raw, entry)) shouldBe
+            listOf(DictateAutoLearn.LearnedEntry(200L, DictateAutoLearn.LearnedKind.CUT, "えーと"))
+    }
+
+    test("a malformed record line is skipped, never fatal (#20)") {
+        DictateAutoLearn.parseRecord("garbage\n100\tW\t改善\n12x\tC\tえーと") shouldBe
+            listOf(DictateAutoLearn.LearnedEntry(100L, DictateAutoLearn.LearnedKind.WORD, "改善"))
+        DictateAutoLearn.parseRecord("") shouldBe emptyList()
+        DictateAutoLearn.parseRecord(null) shouldBe emptyList()
+    }
 })
