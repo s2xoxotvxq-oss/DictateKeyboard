@@ -2122,6 +2122,7 @@
     <string name="dictate__settings_language_title" comment="Title of the language row on the settings top screen">Language</string>
     <string name="dictate__settings_dictionary_title" comment="Title of the dictionary (custom words) row on the settings top screen">Dictionary</string>
     <string name="dictate__settings_dictionary_summary" comment="Summary of the dictionary row on the settings top screen. {count} is the number of registered custom words">{count} words registered</string>
+    <string name="dictate__dictionary_moved_summary" comment="Summary of the dictionary row on the formatting screen (customization #19): the word lists and the learning switch moved to the Dictionary tab">Word list, words to cut and learning from corrections are in the Dictionary tab</string>
     <string name="dictate__settings_floating_show_title" comment="Title of the floating-button visibility switch on the settings top screen">Show button</string>
     <string name="dictate__settings_icon_title" comment="Title of the floating-button icon row on the settings top screen (display only)">Icon image</string>
     <string name="dictate__settings_icon_summary" comment="Summary of the icon row on the settings top screen: the icon is Pon-chan and cannot be changed">Pon-chan (fixed)</string>
