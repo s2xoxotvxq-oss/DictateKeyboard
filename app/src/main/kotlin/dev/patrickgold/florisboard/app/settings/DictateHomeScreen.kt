@@ -84,9 +84,9 @@ val DictateHomeCharacterDrawable: Int = R.drawable.dictate_bubble_face
  * most recent transcriptions, and the shared bottom bar. No big microphone button — dictation
  * starts from the floating button over other apps. The old start screen's IME enabled/selected
  * warning cards are intentionally not shown here (fix #8-1): dictation runs through the floating
- * button alongside another keyboard, so those warnings would be up permanently — they still live
- * on the settings root screen. Only the settings-recovery card remains at the top, since it only
- * appears when the stored settings are actually unreadable.
+ * button alongside another keyboard, so those warnings would be up permanently. They were
+ * removed from the settings list as well in #18. Only the settings-recovery card remains at the
+ * top, since it only appears when the stored settings are actually unreadable.
  *
  * Colours are the fixed design palette (cream / deep blue / light blue) via the dictate_home_*
  * resources, independent of the app theme and of the recording panel's resources.
@@ -139,9 +139,9 @@ fun DictateHomeScreen() = FlorisScreen {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // --- Settings recovery (only when the stored settings are unreadable) ---
-            // The IME enabled/selected warning cards are not shown on this screen (fix #8-1);
-            // they remain on the settings root screen. This recovery block is independent of
-            // them — it is driven solely by PreferenceRecovery.pending.
+            // The IME enabled/selected warning cards are not shown on this screen (fix #8-1,
+            // removed everywhere in #18). This recovery block is independent of them — it is
+            // driven solely by PreferenceRecovery.pending.
             val settingsUnreadable by PreferenceRecovery.pending.collectFlowAsState()
             var showRecoveryDialog by remember { mutableStateOf(false) }
             val recoveryScope = rememberCoroutineScope()
