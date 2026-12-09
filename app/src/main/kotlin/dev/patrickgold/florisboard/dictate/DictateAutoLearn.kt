@@ -197,6 +197,90 @@ object DictateAutoLearn {
         return raw.trimEnd().trimEnd(',').trimEnd() + separator + word
     }
 
+    /**
+     * [raw] with every entry equal to [word] (case-insensitively) taken out, or null when
+     * the word is not in the list. The surviving entries keep their order and are re-joined
+     * in the list's own style (newline when it uses newlines, ", " otherwise), the same
+     * convention [appendWord] follows. Used by the learning record screen (#20) to switch
+     * one learned word off without opening the whole list editor.
+     */
+    fun removeWord(raw: String?, word: String): String? {
+        val words = CustomWordList.parse(raw)
+        if (words.none { it.equals(word, ignoreCase = true) }) return null
+        val kept = words.filterNot { it.equals(word, ignoreCase = true) }
+        val separator = if (raw.orEmpty().contains('\n')) "\n" else ", "
+        return kept.joinToString(separator)
+    }
+
+    // --- The learning record (#20) --------------------------------------------------------
+
+    /** Which list a learned word joined. */
+    enum class LearnedKind { WORD, CUT }
+
+    /**
+     * One word the learning actually added: when, to which list, and the word itself.
+     * Kept apart from the lists (a dedicated pref, one entry per line as
+     * `epochMs \t kind \t word`) so the lists keep their plain shape — and so a word the
+     * owner typed by hand never appears here. Words learned before the record existed
+     * have no entry; there is no way to tell them apart in the lists, and inventing one
+     * would be guessing.
+     */
+    data class LearnedEntry(val learnedAtMs: Long, val kind: LearnedKind, val word: String)
+
+    /** How many lessons the record keeps; older ones fall off the top. */
+    const val MAX_RECORD_ENTRIES = 200
+
+    private const val RECORD_FIELD_SEPARATOR = "\t"
+
+    /** The record [raw] holds, oldest first; malformed lines are skipped, never fatal. */
+    fun parseRecord(raw: String?): List<LearnedEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split('\n').mapNotNull { line ->
+            val parts = line.split(RECORD_FIELD_SEPARATOR)
+            if (parts.size != 3) return@mapNotNull null
+            val at = parts[0].toLongOrNull() ?: return@mapNotNull null
+            val kind = when (parts[1]) {
+                "W" -> LearnedKind.WORD
+                "C" -> LearnedKind.CUT
+                else -> return@mapNotNull null
+            }
+            val word = parts[2]
+            if (word.isEmpty()) return@mapNotNull null
+            LearnedEntry(at, kind, word)
+        }
+    }
+
+    /** [entries] as the one preference string that holds them, oldest first. */
+    fun encodeRecord(entries: List<LearnedEntry>): String =
+        entries.joinToString("\n") { entry ->
+            val kind = if (entry.kind == LearnedKind.WORD) "W" else "C"
+            listOf(entry.learnedAtMs.toString(), kind, sanitizeRecordWord(entry.word))
+                .joinToString(RECORD_FIELD_SEPARATOR)
+        }
+
+    /**
+     * The record with one more lesson in it, capped at [MAX_RECORD_ENTRIES]. A word the
+     * record already holds for the same list is not written twice — its entry is refreshed
+     * to the newest lesson instead, so re-learning a word moves it back to the top of the
+     * "recently learned" list rather than duplicating it.
+     */
+    fun appendRecord(raw: String?, kind: LearnedKind, word: String, nowMs: Long): String {
+        val clean = sanitizeRecordWord(word)
+        val entries = parseRecord(raw)
+            .filterNot { it.kind == kind && it.word.equals(clean, ignoreCase = true) }
+            .toMutableList()
+        entries += LearnedEntry(nowMs, kind, clean)
+        return encodeRecord(entries.takeLast(MAX_RECORD_ENTRIES))
+    }
+
+    /** The record with [entry] taken out (the record screen's "delete this record"). */
+    fun removeRecordEntry(raw: String?, entry: LearnedEntry): String =
+        encodeRecord(parseRecord(raw).filterNot { it == entry })
+
+    /** A word as it may appear inside a record line: no tabs, no newlines, no padding. */
+    private fun sanitizeRecordWord(word: String): String =
+        word.replace('\t', ' ').replace('\n', ' ').trim()
+
     // --- The diff -----------------------------------------------------------------------
 
     private const val OP_EQ = 0
