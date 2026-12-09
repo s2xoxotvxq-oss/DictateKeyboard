@@ -13,6 +13,7 @@ package dev.patrickgold.florisboard.app.settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -26,11 +27,13 @@ import dev.patrickgold.florisboard.app.LocalNavController
 import dev.patrickgold.florisboard.app.Routes
 import org.florisboard.lib.compose.stringRes
 
-/** The three destinations of the shared bottom bar (customization #8, design ver.1). */
-enum class DictateTab { HOME, HISTORY, SETTINGS }
+/** The four destinations of the shared bottom bar (customization #8, design ver.1; dictionary added in #19). */
+enum class DictateTab { HOME, HISTORY, DICTIONARY, SETTINGS }
 
 /**
- * Shared bottom navigation for the home / history / settings-root screens (customization #8).
+ * Shared bottom navigation for the home / history / dictionary / settings-root screens
+ * (customization #8; the dictionary tab was added in #19, in the same order as the owner's
+ * reference layout: home, history, dictionary, settings — drawn with this app's own design).
  * Fixed design colours (cream bar, deep-blue selection) instead of theme colours, like the
  * recording panel before it. Tab switches pop back to the home route so the back stack never
  * piles up one tab on top of another.
@@ -71,6 +74,13 @@ fun DictateBottomBar(current: DictateTab) {
             onClick = { if (current != DictateTab.HISTORY) go(Routes.Settings.DictateHistory) },
             icon = { Icon(Icons.Filled.History, contentDescription = null) },
             label = { Text(stringRes(R.string.dictate__history_title)) },
+            colors = itemColors,
+        )
+        NavigationBarItem(
+            selected = current == DictateTab.DICTIONARY,
+            onClick = { if (current != DictateTab.DICTIONARY) go(Routes.Settings.DictateDictionary) },
+            icon = { Icon(Icons.Filled.MenuBook, contentDescription = null) },
+            label = { Text(stringRes(R.string.dictate__settings_dictionary_title)) },
             colors = itemColors,
         )
         NavigationBarItem(
