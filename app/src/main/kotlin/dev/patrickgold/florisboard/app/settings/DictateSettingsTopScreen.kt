@@ -69,7 +69,8 @@ import org.florisboard.lib.compose.stringRes
 /**
  * Settings top screen (customization #10, design ver.1): what the "Settings" tab shows since #10.
  * Only what is used day to day is on the surface — three large rows (provider / language /
- * dictionary, each with the current value as its summary), the floating-button group (visibility
+ * dictionary, each with the current value as its summary; the dictionary row leads to the
+ * dictionary tab since #19), the floating-button group (visibility
  * switch, the fixed Pon-chan icon, the "keep a copy" result-card switch, and — since #18 — the
  * pause-other-audio switch, which looks at the same pref as the recording settings) — and one
  * "Other" row at the bottom that leads to the full settings list ([SettingsAllScreen]), which
@@ -152,7 +153,7 @@ fun SettingsRootScreen() = FlorisScreen {
                         ),
                         primary = primary,
                         textColor = textColor,
-                        onClick = { navController.navigate(Routes.Settings.DictateFormatting) },
+                        onClick = { navController.navigate(Routes.Settings.DictateDictionary) },
                     )
                 }
             }
