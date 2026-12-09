@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -69,9 +70,10 @@ import org.florisboard.lib.compose.stringRes
  * Settings top screen (customization #10, design ver.1): what the "Settings" tab shows since #10.
  * Only what is used day to day is on the surface — three large rows (provider / language /
  * dictionary, each with the current value as its summary), the floating-button group (visibility
- * switch, the fixed Pon-chan icon, and the "keep a copy" result-card switch) — and one "Other"
- * row at the bottom that leads to the full settings list ([SettingsAllScreen]), which kept
- * everything the old top had, IME warning cards and stats summary included.
+ * switch, the fixed Pon-chan icon, the "keep a copy" result-card switch, and — since #18 — the
+ * pause-other-audio switch, which looks at the same pref as the recording settings) — and one
+ * "Other" row at the bottom that leads to the full settings list ([SettingsAllScreen]), which
+ * kept everything the old top had (its IME warning cards were removed in #18).
  *
  * Colours are the fixed design palette via the dictate_home_* resources, like the home screen.
  */
@@ -164,6 +166,7 @@ fun SettingsRootScreen() = FlorisScreen {
             )
             val floatingEnabled by prefs.dictate.floatingButtonEnabled.collectPrefAsState()
             val keepCopy by prefs.dictate.floatingButtonResultCard.collectPrefAsState()
+            val pauseOtherAudio by prefs.dictate.audioFocus.collectPrefAsState()
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = textColor),
@@ -223,6 +226,23 @@ fun SettingsRootScreen() = FlorisScreen {
                         surface = surface,
                         onCheckedChange = { value ->
                             scope.launch { prefs.dictate.floatingButtonResultCard.set(value) }
+                        },
+                    )
+                    HorizontalDivider(color = accent.copy(alpha = 0.4f))
+                    // The same pref as the recording settings' switch (#18): the bubble is where
+                    // dictation starts now, so whether music keeps playing while it records is
+                    // decided here too. Both switches read and write audioFocus, so they always
+                    // agree.
+                    SettingsTopSwitchRow(
+                        icon = Icons.Default.VolumeOff,
+                        title = stringRes(R.string.dictate__audio_focus_title),
+                        summary = stringRes(R.string.dictate__audio_focus_summary),
+                        checked = pauseOtherAudio,
+                        primary = primary,
+                        textColor = textColor,
+                        surface = surface,
+                        onCheckedChange = { value ->
+                            scope.launch { prefs.dictate.audioFocus.set(value) }
                         },
                     )
                 }
