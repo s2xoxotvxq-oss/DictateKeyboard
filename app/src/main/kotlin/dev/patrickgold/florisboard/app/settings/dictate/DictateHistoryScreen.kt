@@ -21,6 +21,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -111,7 +113,10 @@ import org.florisboard.lib.compose.florisDialogScroll
 import org.florisboard.lib.compose.stringRes
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 
 /**
  * Transcription history (issue #140), redesigned in customization #9 after design ver.1: the screen's
@@ -126,6 +131,11 @@ import java.time.ZoneId
  * The capture settings (keep history / keep audio / storage limits / retained-audio size) moved to the
  * Dictate settings screen in customization #9 — they are settings, not list content. Folder export and
  * clear-all stay in this screen's app bar, as before.
+ *
+ * Customization #17 (plan B) adds a month layer on top of the day groups: a month heading above each
+ * month's days, a month selector under the search field that jumps straight to a chosen month's
+ * heading, and sticky day headings so the day in view stays readable while scrolling. Months with no
+ * entries never appear, and with a single month of history the selector stays hidden.
  *
  * The in-keyboard history panel ([dev.patrickgold.florisboard.dictate.ui.DictateHistoryLayout]) is the
  * fast insert/re-transcribe surface; this screen is the full management view.
@@ -321,45 +331,105 @@ fun DictateHistoryScreen() = FlorisScreen {
                                     else -> HistoryGroupLabel.Date(date)
                                 },
                                 key = date.toString(),
+                                date = date,
                                 entries = dayEntries,
                             )
                         }
                 }
-                val listState = rememberLazyListState()
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .historyScrollbar(listState, textColor.copy(alpha = 0.3f)),
-                    state = listState,
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                ) {
+                // Month sections (customization #17, plan B): the day groups keep their order and
+                // gain a month heading above each month's days. The sections are built from the
+                // groups themselves, so a month with no entries never appears anywhere.
+                val monthSections = remember(groups) {
+                    val byMonth = LinkedHashMap<YearMonth, MutableList<HistoryGroup>>()
                     for (group in groups) {
-                        item(key = "group-${group.key}") {
-                            HistoryGroupHeader(label = group.label, color = textColor)
+                        byMonth.getOrPut(YearMonth.from(group.date)) { ArrayList() }.add(group)
+                    }
+                    byMonth.map { (month, monthGroups) -> HistoryMonthSection(month, monthGroups) }
+                }
+                // Flat item index of each month heading, for the selector's jump: a month heading
+                // is one item, a day heading is one item, then that day's rows.
+                val monthStartIndex = remember(monthSections) {
+                    val starts = HashMap<YearMonth, Int>()
+                    var index = 0
+                    for (section in monthSections) {
+                        starts[section.month] = index
+                        index += 1
+                        for (group in section.groups) {
+                            index += 1 + group.entries.size
                         }
-                        items(group.entries, key = { it.id }) { entry ->
-                            Card(
-                                modifier = Modifier
-                                    .animateItem()
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = Color.White,
-                                    contentColor = textColor,
-                                ),
-                            ) {
-                                HistoryRow(
-                                    entry = entry,
+                    }
+                    starts
+                }
+                val listState = rememberLazyListState()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Month selector (customization #17): one chip per month that has entries,
+                    // jumping straight to that month's heading. Hidden while the history spans a
+                    // single month, so it cannot crowd a short list.
+                    if (monthSections.size > 1) {
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(monthSections, key = { it.month.toString() }) { section ->
+                                HistoryMonthChip(
+                                    label = historyMonthLabel(section.month),
                                     primary = primary,
-                                    textColor = textColor,
-                                    onOpen = { detailEntryId = entry.id },
-                                    onCopy = {
-                                        copyToClipboard(context, entry.text)
-                                        Toast.makeText(
-                                            context, R.string.dictate__history_copied, Toast.LENGTH_SHORT,
-                                        ).show()
+                                    accent = accent,
+                                    onClick = {
+                                        monthStartIndex[section.month]?.let { target ->
+                                            scope.launch { listState.scrollToItem(target) }
+                                        }
                                     },
                                 )
+                            }
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .historyScrollbar(listState, textColor.copy(alpha = 0.3f)),
+                        state = listState,
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                    ) {
+                        for (section in monthSections) {
+                            item(key = "month-${section.month}") {
+                                HistoryMonthHeader(text = historyMonthLabel(section.month), color = textColor)
+                            }
+                            for (group in section.groups) {
+                                // Sticky, so the day in view stays readable at the top while
+                                // scrolling (customization #17). The cream background keeps the
+                                // rows underneath from showing through the stuck heading.
+                                stickyHeader(key = "group-${group.key}") {
+                                    HistoryGroupHeader(label = group.label, color = textColor, background = surface)
+                                }
+                                items(group.entries, key = { it.id }) { entry ->
+                                    Card(
+                                        modifier = Modifier
+                                            .animateItem()
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = Color.White,
+                                            contentColor = textColor,
+                                        ),
+                                    ) {
+                                        HistoryRow(
+                                            entry = entry,
+                                            primary = primary,
+                                            textColor = textColor,
+                                            onOpen = { detailEntryId = entry.id },
+                                            onCopy = {
+                                                copyToClipboard(context, entry.text)
+                                                Toast.makeText(
+                                                    context, R.string.dictate__history_copied, Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -484,11 +554,69 @@ private sealed interface HistoryGroupLabel {
 private class HistoryGroup(
     val label: HistoryGroupLabel,
     val key: String,
+    val date: LocalDate,
     val entries: List<DictateHistoryEntry>,
 )
 
+/** One month bucket of the history list (customization #17): its day groups, newest first. */
+private class HistoryMonthSection(
+    val month: YearMonth,
+    val groups: List<HistoryGroup>,
+)
+
+/**
+ * "2026年12月" in Japanese, "December 2026" in English — the month heading and selector label
+ * (customization #17). Formatted from the locale rather than a string resource, so the word order
+ * follows the user's language.
+ */
+private fun historyMonthLabel(month: YearMonth): String {
+    val locale = Locale.getDefault()
+    return if (locale.language == "ja") {
+        "${month.year}年${month.monthValue}月"
+    } else {
+        "${month.month.getDisplayName(TextStyle.FULL, locale)} ${month.year}"
+    }
+}
+
 @Composable
-private fun HistoryGroupHeader(label: HistoryGroupLabel, color: Color) {
+private fun HistoryMonthHeader(text: String, color: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 2.dp),
+    )
+}
+
+/** One month chip of the selector under the search field (customization #17): a white pill in the
+ * home palette, like the list's cards. Tapping it jumps the list to that month's heading. */
+@Composable
+private fun HistoryMonthChip(
+    label: String,
+    primary: Color,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .border(1.dp, accent, RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = primary,
+        )
+    }
+}
+
+@Composable
+private fun HistoryGroupHeader(label: HistoryGroupLabel, color: Color, background: Color) {
     val context = LocalContext.current
     val text = when (label) {
         HistoryGroupLabel.Today -> stringRes(R.string.dictate__history_today)
@@ -504,7 +632,10 @@ private fun HistoryGroupHeader(label: HistoryGroupLabel, color: Color) {
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         color = color,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(background)
+            .padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
     )
 }
 
