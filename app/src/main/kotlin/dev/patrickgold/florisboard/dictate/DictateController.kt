@@ -4355,13 +4355,38 @@ object DictateController {
         val learnings = DictateAutoLearn.learn(pending.text, region)
         if (learnings.replacements.isEmpty() && learnings.deletions.isEmpty()) return
         scope.launch {
+            // Every word actually added is also written into the learning record (#20), so
+            // the dictionary tab can show what was learned and undo one lesson at a time.
+            // appendWord returning null (already listed, nothing written) records nothing:
+            // the record is a log of additions, not of comparisons.
+            val nowMs = System.currentTimeMillis()
             for ((_, corrected) in learnings.replacements) {
                 DictateAutoLearn.appendWord(prefs.dictate.customWords.get(), corrected)
-                    ?.let { prefs.dictate.customWords.set(it) }
+                    ?.let {
+                        prefs.dictate.customWords.set(it)
+                        prefs.dictate.autoLearnRecord.set(
+                            DictateAutoLearn.appendRecord(
+                                prefs.dictate.autoLearnRecord.get(),
+                                DictateAutoLearn.LearnedKind.WORD,
+                                corrected,
+                                nowMs,
+                            ),
+                        )
+                    }
             }
             for (word in learnings.deletions) {
                 DictateAutoLearn.appendWord(prefs.dictate.customFillers.get(), word)
-                    ?.let { prefs.dictate.customFillers.set(it) }
+                    ?.let {
+                        prefs.dictate.customFillers.set(it)
+                        prefs.dictate.autoLearnRecord.set(
+                            DictateAutoLearn.appendRecord(
+                                prefs.dictate.autoLearnRecord.get(),
+                                DictateAutoLearn.LearnedKind.CUT,
+                                word,
+                                nowMs,
+                            ),
+                        )
+                    }
             }
         }
     }
