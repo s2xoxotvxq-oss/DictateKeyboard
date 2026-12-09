@@ -528,6 +528,16 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "dictate__auto_learn_pending",
             default = "",
         )
+        // The learning record (fork customization #20, see DictateAutoLearn.LearnedEntry):
+        // one line per word the correction learning actually added — when, which list it
+        // joined and the word — so the dictionary tab can show what was learned and let the
+        // owner undo a single lesson. Separate from the two lists on purpose: the lists keep
+        // their plain one-word-per-line shape, and words learned before this record existed
+        // simply have no entry here. Newest last, capped inside DictateAutoLearn.
+        val autoLearnRecord = string(
+            key = "dictate__auto_learn_record",
+            default = "",
+        )
         // Case a dictation's first letter for where it lands (issue #476): small in the middle of a sentence,
         // where the dictionaries write the word small; a capital after a sentence end. On by default — a
         // provider capitalises every utterance, and in the middle of a sentence that is nearly always wrong.
