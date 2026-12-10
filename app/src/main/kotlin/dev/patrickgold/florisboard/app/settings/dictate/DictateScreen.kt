@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Segment
 import androidx.compose.foundation.clickable
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Cloud
@@ -330,14 +328,9 @@ fun DictateScreen() = FlorisScreen {
             onClick = { navController.navigate(Routes.Settings.DictateOutput) },
         )
 
-        // The floating button keeps its own screen (issue #88).
-        Preference(
-            icon = Icons.Default.Adjust,
-            modifier = Modifier.settingsSearchAnchor("dictate__floating_button_enable_title"),
-            title = stringRes(R.string.dictate__floating_button_enable_title),
-            summary = stringRes(R.string.dictate__floating_button_enable_summary),
-            onClick = { navController.navigate(Routes.Settings.DictateFloatingButton) },
-        )
+        // No row to the floating button's own screen here any more (#22): its main switch
+        // already sits on the settings top, so the row only duplicated it. The screen and
+        // its route stay — settings search still lands on them.
 
         Preference(
             icon = Icons.Default.Watch,
@@ -477,8 +470,9 @@ fun DictateFormattingScreen() = FlorisScreen {
 }
 
 /**
- * Sub-screen (issue #153): recording & audio — real-time streaming, audio input source/focus, bluetooth
- * mic, keep-awake, skip-silent, and instant recording.
+ * Sub-screen (issue #153): recording & audio — audio input source/focus, bluetooth
+ * mic, skip-silent, and instant recording. (Real-time streaming's on/off and keep-awake
+ * moved to the settings top in #22.)
  */
 @Composable
 fun DictateRecordingScreen() = FlorisScreen {
@@ -499,14 +493,10 @@ fun DictateRecordingScreen() = FlorisScreen {
             summaryOn = stringRes(R.string.dictate__push_to_talk_summary),
             summaryOff = stringRes(R.string.dictate__push_to_talk_summary_off),
         )
-        // One row, three states: off, stream and show it live, stream and only show the result (#345).
-        RealtimeTranscriptionPreference(
-            enabled = prefs.dictate.realtimeTranscription,
-            hidePreview = prefs.dictate.realtimeHidePreview,
-            icon = Icons.Default.GraphicEq,
-            modifier = Modifier.settingsSearchAnchor("dictate__realtime_title"),
-            title = stringRes(R.string.dictate__realtime_title),
-        )
+        // Real-time transcription's on/off moved to the settings top in #22 (the switch
+        // there writes this same pref). The three-state choice of how streamed text is
+        // shown (realtimeHidePreview) has no row anywhere now; its stored value still
+        // applies as it was last set here.
         // All long-form settings live behind one entry that opens a single dialog (#170).
         val longformMode by prefs.dictate.longformMode.collectAsState()
         val longformSeconds by prefs.dictate.longformAutoSplitSeconds.collectAsState()
@@ -567,13 +557,8 @@ fun DictateRecordingScreen() = FlorisScreen {
                 )
             },
         )
-        SwitchPreference(
-            prefs.dictate.keepScreenAwake,
-            icon = Icons.Default.BrightnessHigh,
-            modifier = Modifier.settingsSearchAnchor("dictate__keep_screen_awake_title"),
-            title = stringRes(R.string.dictate__keep_screen_awake_title),
-            summary = stringRes(R.string.dictate__keep_screen_awake_summary),
-        )
+        // "Keep screen on" moved to the settings top in #22 (the switch there writes
+        // this same pref).
         ListPreference(
             prefs.dictate.recordingAnimation,
             icon = Icons.Default.GraphicEq,
