@@ -394,11 +394,17 @@ private class OpenAiRealtimeSession(
 
 /**
  * Soniox streaming transcription over `wss://stt-rt.soniox.com/transcribe-websocket`. The API key goes in
- * the `Authorization: Bearer` header of the upgrade request, the config in the first JSON message; 16 kHz
- * mono PCM16 is streamed as raw binary frames. Each `tokens[]` message carries `is_final` tokens
- * (permanent) plus a replaceable tail; the full text (permanent + tail) is emitted as the partial, and the
- * permanent text as the final on flush. An empty frame flushes; the server replies `finished:true` and
- * closes.
+ * the `Authorization: Bearer` header of the upgrade request, the config in the first JSON message; the
+ * audio follows as binary frames. Each `tokens[]` message carries `is_final` tokens (permanent) plus a
+ * replaceable tail; the full text (permanent + tail) is emitted as the partial, and the permanent text
+ * as the final on flush. An empty frame flushes; the server replies `finished:true` and closes.
+ *
+ * The audio itself is AAC in ADTS frames at 48 kbps where the device has an AAC encoder (customization
+ * #21, see [AacAdtsEncoder]): Soniox documents no raw Opus format for this socket, but its `auto`
+ * format detection accepts AAC, and 48 kbps survives an uplink that the 256 kbps of raw PCM16
+ * saturates. Where no encoder can be created, the session streams 16 kHz mono PCM16 exactly as
+ * before. A compressed stream the server never answers with a single token response is failed like
+ * any other broken stream, so the engine transcribes the recording instead of committing silence.
  *
  * The key used to travel as `api_key` in the config message. Soniox refuses that from 2027-01-15 (#475;
  * docs.soniox.com/authentication/migrate-websocket-authentication, read 2026-11-11). Asked of the endpoint
@@ -430,6 +436,16 @@ private class SonioxRealtimeSession(
     private var ws: WebSocket? = null
     private val permanent = StringBuilder()
     private val audioGate = RealtimeAudioGate()
+
+    // The compressed uplink (customization #21): one encoder per session, created before the socket
+    // opens so the config can already name the format. Null where the device cannot give an encoder —
+    // the session then sends PCM exactly as before.
+    private val encoder: AacAdtsEncoder? = AacAdtsEncoder.create()
+    private val compressed: Boolean get() = encoder != null
+    private val encodeLock = Any()
+
+    /** Whether the server has answered with any `tokens` response at all (see [finalizeAndClose]). */
+    @Volatile private var sawTokenResponse = false
     @Volatile private var done = false
 
     private companion object { const val URL = "wss://stt-rt.soniox.com/transcribe-websocket" }
@@ -455,6 +471,7 @@ private class SonioxRealtimeSession(
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+            if (obj.containsKey("tokens")) sawTokenResponse = true
             // An error ends the stream, and whatever it had transcribed is not the whole dictation:
             // failing makes the controller transcribe the recording instead.
             obj["error_code"]?.let { code ->
@@ -483,9 +500,15 @@ private class SonioxRealtimeSession(
 
     private fun config(): String = buildJsonObject {
         put("model", model)
-        put("audio_format", "pcm_s16le")
-        put("sample_rate", 16_000)
-        put("num_channels", 1)
+        if (compressed) {
+            // Auto detection reads the ADTS frames as AAC. The sample-rate/channel fields belong to
+            // the raw formats only, so they stay out (Soniox's audio-format documentation).
+            put("audio_format", "auto")
+        } else {
+            put("audio_format", "pcm_s16le")
+            put("sample_rate", 16_000)
+            put("num_channels", 1)
+        }
         // Soniox hints a list, so auto-detect can still name the languages the user dictates in (#99).
         if (languageHints.isNotEmpty()) {
             put("language_hints", buildJsonArray { languageHints.forEach { add(it) } })
@@ -497,12 +520,39 @@ private class SonioxRealtimeSession(
     }.toString()
 
     override fun sendAudio(pcm16: ByteArray, len: Int) {
-        audioGate.sendAudio(pcm16, len) { audio, length ->
-            runCatching { ws?.send(audio.toByteString(0, length)) }
+        val enc = encoder
+        if (enc == null) {
+            audioGate.sendAudio(pcm16, len) { audio, length ->
+                runCatching { ws?.send(audio.toByteString(0, length)) }
+            }
+            return
+        }
+        // A codec failure mid-stream cannot switch the wire format under the server: fail the stream
+        // and let the engine transcribe the recording, like any other Soniox error.
+        val frames = runCatching { synchronized(encodeLock) { enc.encode(pcm16, len, endOfStream = false) } }
+            .getOrElse { t -> emitError(t); return }
+        sendCompressed(frames)
+    }
+
+    /** Hands encoded frames to the gate in order, exactly as raw PCM frames are handed over. */
+    private fun sendCompressed(frames: List<ByteArray>) {
+        for (frame in frames) {
+            audioGate.sendAudio(frame, frame.size) { audio, length ->
+                runCatching { ws?.send(audio.toByteString(0, length)) }
+            }
         }
     }
 
     override fun finish() {
+        val enc = encoder
+        if (enc != null) {
+            // Flush the encoder first: its last frames carry the end of the last word, and the gate
+            // keeps them ahead of the end marker below. A flush that fails still sends the marker —
+            // the stream then ends, and a tokenless answer fails in finalizeAndClose.
+            val frames = runCatching { synchronized(encodeLock) { enc.encode(ByteArray(0), 0, endOfStream = true) } }
+                .getOrDefault(emptyList())
+            sendCompressed(frames)
+        }
         audioGate.finish {
             runCatching { ws?.send("") }   // empty frame → flush + finished
         }
@@ -514,6 +564,7 @@ private class SonioxRealtimeSession(
 
     override fun cancel() {
         audioGate.close()
+        releaseEncoder()
         done = true
         runCatching { ws?.close(1000, null) }
         callbacks.onClosed()
@@ -523,6 +574,7 @@ private class SonioxRealtimeSession(
         if (done) return
         done = true
         audioGate.close()
+        releaseEncoder()
         runCatching { ws?.cancel() }
         callbacks.onError(t)
         callbacks.onClosed()
@@ -530,11 +582,25 @@ private class SonioxRealtimeSession(
 
     private fun finalizeAndClose(webSocket: WebSocket?) {
         if (done) return
+        // A compressed stream the server never answered with one token response was in all likelihood
+        // never decoded at all. Pure silence cannot be told apart from that, but it degrades to the
+        // same empty result by way of the recording, so fail the stream and let the engine transcribe
+        // the recording instead of committing the silence.
+        if (compressed && !sawTokenResponse && permanent.isEmpty()) {
+            emitError(RuntimeException("Soniox realtime answered no tokens for AAC audio"))
+            return
+        }
         done = true
         audioGate.close()
+        releaseEncoder()
         if (permanent.isNotEmpty()) callbacks.onFinalSegment(permanent.toString())
         runCatching { (webSocket ?: ws)?.close(1000, null) }
         callbacks.onClosed()
+    }
+
+    private fun releaseEncoder() {
+        val enc = encoder ?: return
+        runCatching { synchronized(encodeLock) { enc.release() } }
     }
 }
 
