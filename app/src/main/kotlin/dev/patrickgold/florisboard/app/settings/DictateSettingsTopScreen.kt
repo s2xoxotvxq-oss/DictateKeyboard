@@ -26,9 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VolumeOff
@@ -62,7 +63,6 @@ import dev.patrickgold.florisboard.app.LocalNavController
 import dev.patrickgold.florisboard.app.Routes
 import dev.patrickgold.florisboard.app.settings.dictate.providerDisplayName
 import dev.patrickgold.florisboard.dictate.DictateLanguages
-import dev.patrickgold.florisboard.dictate.data.prompts.CustomWordList
 import dev.patrickgold.florisboard.lib.compose.FlorisScreen
 import dev.patrickgold.jetpref.datastore.model.collectAsState as collectPrefAsState
 import kotlinx.coroutines.launch
@@ -70,11 +70,13 @@ import org.florisboard.lib.compose.stringRes
 
 /**
  * Settings top screen (customization #10, design ver.1): what the "Settings" tab shows since #10.
- * Only what is used day to day is on the surface — three large rows (provider / language /
- * dictionary, each with the current value as its summary; the dictionary row leads to the
- * dictionary tab since #19), the floating-button group (visibility
+ * Only what is used day to day is on the surface — the large rows (provider / language,
+ * each with the current value as its summary; a third, dictionary, row left in #22 because
+ * the dictionary has its own bottom-bar tab since #19), the floating-button group (visibility
  * switch, the fixed Pon-chan icon, the "keep a copy" result-card switch, and — since #18 — the
- * pause-other-audio switch, which looks at the same pref as the recording settings) — and one
+ * pause-other-audio switch, which looks at the same pref as the recording settings; #22 added
+ * the real-time transcription and keep-screen-awake switches to this group, moved up from the
+ * recording settings) — and one
  * "Other" row at the bottom that leads to the full settings list ([SettingsAllScreen]), which
  * kept everything the old top had (its IME warning cards were removed in #18).
  *
@@ -127,7 +129,7 @@ fun SettingsRootScreen() = FlorisScreen {
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // --- The three large rows: provider / language / dictionary ---
+            // --- The two large rows: provider / language (dictionary left in #22) ---
             // Summaries mirror the Dictate hub screen's rows, so both places tell the same story.
             val transcriptionProviderId by prefs.dictate.transcriptionProviderId.collectPrefAsState()
             val accounts by prefs.dictate.providerAccounts.collectPrefAsState()
@@ -141,9 +143,6 @@ fun SettingsRootScreen() = FlorisScreen {
                     if (it.code == DictateLanguages.DETECT) detectLabel else it.displayName()
                 }
             }
-            val customWordsRaw by prefs.dictate.customWords.collectPrefAsState()
-            val wordCount = remember(customWordsRaw) { CustomWordList.parse(customWordsRaw).size }
-
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = textColor),
@@ -166,18 +165,9 @@ fun SettingsRootScreen() = FlorisScreen {
                         textColor = textColor,
                         onClick = { navController.navigate(Routes.Settings.DictateLanguages) },
                     )
-                    HorizontalDivider(color = accent.copy(alpha = 0.4f))
-                    SettingsTopRow(
-                        icon = Icons.Default.MenuBook,
-                        title = stringRes(R.string.dictate__settings_dictionary_title),
-                        summary = stringRes(
-                            R.string.dictate__settings_dictionary_summary,
-                            "count" to wordCount,
-                        ),
-                        primary = primary,
-                        textColor = textColor,
-                        onClick = { navController.navigate(Routes.Settings.DictateDictionary) },
-                    )
+                    // No dictionary row here any more (#22): the dictionary has its own
+                    // bottom-bar tab since #19, so this row only duplicated it. The tab and
+                    // the dictionary screen are untouched.
                 }
             }
 
@@ -191,6 +181,8 @@ fun SettingsRootScreen() = FlorisScreen {
             val floatingEnabled by prefs.dictate.floatingButtonEnabled.collectPrefAsState()
             val keepCopy by prefs.dictate.floatingButtonResultCard.collectPrefAsState()
             val pauseOtherAudio by prefs.dictate.audioFocus.collectPrefAsState()
+            val realtimeEnabled by prefs.dictate.realtimeTranscription.collectPrefAsState()
+            val keepScreenAwake by prefs.dictate.keepScreenAwake.collectPrefAsState()
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = textColor),
@@ -269,6 +261,39 @@ fun SettingsRootScreen() = FlorisScreen {
                         surface = surface,
                         onCheckedChange = { value ->
                             scope.launch { prefs.dictate.audioFocus.set(value) }
+                        },
+                    )
+                    HorizontalDivider(color = accent.copy(alpha = 0.4f))
+                    // Moved up from the recording settings in #22: the two recording switches
+                    // the owner actually flips belong on the surface with the rest of the
+                    // bubble's group, not one screen deep. Same prefs as before — only the
+                    // switches moved. This one is the plain on/off of the recording screen's
+                    // three-state row: the show-while-speaking choice (realtimeHidePreview)
+                    // keeps whatever value it already has.
+                    SettingsTopSwitchRow(
+                        icon = Icons.Default.GraphicEq,
+                        title = stringRes(R.string.dictate__realtime_title),
+                        summary = stringRes(R.string.dictate__realtime_summary),
+                        checked = realtimeEnabled,
+                        primary = primary,
+                        textColor = textColor,
+                        surface = surface,
+                        onCheckedChange = { value ->
+                            scope.launch { prefs.dictate.realtimeTranscription.set(value) }
+                        },
+                    )
+                    HorizontalDivider(color = accent.copy(alpha = 0.4f))
+                    // Moved up from the recording settings in #22, like the switch above.
+                    SettingsTopSwitchRow(
+                        icon = Icons.Default.BrightnessHigh,
+                        title = stringRes(R.string.dictate__keep_screen_awake_title),
+                        summary = stringRes(R.string.dictate__keep_screen_awake_summary),
+                        checked = keepScreenAwake,
+                        primary = primary,
+                        textColor = textColor,
+                        surface = surface,
+                        onCheckedChange = { value ->
+                            scope.launch { prefs.dictate.keepScreenAwake.set(value) }
                         },
                     )
                 }
