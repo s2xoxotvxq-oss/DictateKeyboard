@@ -1313,7 +1313,13 @@ object DictateController {
         val action = when {
             outOfCredit -> ErrorAction.TOP_UP
             canResend && e.kind in EXPORTABLE_ERROR_KINDS -> ErrorAction.SAVE_AUDIO
-            canResend && e.kind.isRetryable -> ErrorAction.RESEND
+            // A dictation the floating button drove is never held for a resend (#20 fix2): the button
+            // has no chip of its own, so the offer parked the state in an error whose tap could only
+            // send the same audio again, and a link that kept failing kept the user out of new
+            // recordings. The failure still lands in the history, whose re-transcribe is the retry.
+            // Keyboard and voice-input dictations keep the resend chip exactly as before.
+            canResend && e.kind.isRetryable ->
+                if (outputTarget == OutputTarget.OVERLAY) ErrorAction.NONE else ErrorAction.RESEND
             // A model the key may not use is changed where the key is: the provider's settings.
             e.kind == DictateApiException.Kind.INVALID_API_KEY ||
                 e.kind == DictateApiException.Kind.MODEL_UNAVAILABLE -> ErrorAction.OPEN_SETTINGS
@@ -1576,6 +1582,8 @@ object DictateController {
      * The recording is not kept when the field is a password or incognito field, which never keeps anything
      * (#383), or when the resend button is switched off. That switch hides the chip, so with it off a
      * recording that is in the history gets a notice pointing there, and one that is not is dropped as before.
+     * A dictation the floating button started is treated the same way (#20 fix2): the button has no chip,
+     * so its retry lives in the history instead of on a tap.
      */
     fun stopTranscription(context: Context) {
         if (_state.value !is UiState.Transcribing) return
@@ -1585,7 +1593,16 @@ object DictateController {
         }
         // Read before the cancel, which clears it.
         val resend = inFlightResend?.takeIf { it.file.exists() && it.file.length() > 0L }
-        val kept = resend?.takeIf { prefs.dictate.resendButton.get() }
+        // A dictation the floating button started is never kept for a resend (#20 fix2): the button
+        // has no chip to offer it on, so keeping it parked the button in an error whose tap could
+        // only send the same audio again — the lock-out a burst of taps ended in (stop → resend →
+        // stop …). A stop of a button dictation therefore ends the way a stop with the chip
+        // switched off does: the notice below points at the history row when there is one, and
+        // the audio is dropped with the job otherwise. A dictation the keyboard started keeps
+        // the chip, whoever stops it.
+        val kept = resend?.takeIf {
+            prefs.dictate.resendButton.get() && outputTarget != OutputTarget.OVERLAY
+        }
         // Claimed before the cancel. The job's finally deletes its recording unless the resend chip holds it,
         // and this is what makes the chip hold it. A rename or a copy would do the same, but a copy of a long
         // dictation is tens of megabytes on the main thread.
@@ -2474,7 +2491,12 @@ object DictateController {
                 _state.value = UiState.Error(
                     message = appContext.getString(errorMessageRes(DictateApiException.Kind.UNKNOWN, stage)),
                     kind = DictateApiException.Kind.UNKNOWN,
-                    action = if (keepAudio) ErrorAction.RESEND else ErrorAction.NONE,
+                    // No resend hold for a floating-button dictation either (#20 fix2, see [apiError]).
+                    action = if (keepAudio && outputTarget != OutputTarget.OVERLAY) {
+                        ErrorAction.RESEND
+                    } else {
+                        ErrorAction.NONE
+                    },
                     detail = t.message?.takeIf { it.isNotBlank() },
                 )
             } finally {
@@ -3181,6 +3203,27 @@ object DictateController {
                 // buffer only if the stream produced nothing at all.
                 val transcript = realtimeTranscript.toString().trim().ifEmpty { realtimeFinal.toString().trim() }
                 _interimText.value = ""
+                // Silence leaves no history row (#20 fix2): the batch fallback below sends the
+                // recording as-is (gate = false — the stream was supposed to have heard it), so a
+                // clip with nothing in it still filed a history entry whenever the upload then
+                // failed, which on a thin link is exactly when it does. Ask the same VAD the batch
+                // gate uses, under the same switch: it fails open, so a recording it cannot judge —
+                // or one with speech the stream merely missed — still takes the fallback exactly
+                // as before. The batch path needs no check here: its gate runs before the history
+                // row is written, and an empty result already removes that row again.
+                if (transcript.isEmpty() && wavFile != null && wavFile.exists() && wavFile.length() > 0L &&
+                    prefs.dictate.skipSilentRecordings.get() &&
+                    !SpeechGate.hasSpeech(appContext, wavFile)
+                ) {
+                    _state.value = UiState.Error(
+                        message = appContext.getString(R.string.dictate__no_speech_detected),
+                        action = ErrorAction.NONE,
+                        neutral = true, // informational, not a failure → white/themed, not red
+                    )
+                    realtimeTranscript.setLength(0)
+                    wavFile.delete()
+                    return@launch
+                }
                 // A stream cut before its end — still delivering at the cap, or its backlog stuck on the
                 // phone — is missing words, and half a dictation is worse than the wait: the recording is
                 // complete, so transcribe that instead.
