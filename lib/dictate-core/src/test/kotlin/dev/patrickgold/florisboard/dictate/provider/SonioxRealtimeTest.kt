@@ -17,6 +17,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.WebSocket
@@ -77,6 +78,12 @@ class SonioxRealtimeTest : FunSpec({
             // Soniox refuses a second key that differs from the header's (400), so none is sent at all.
             config.containsKey("api_key") shouldBe false
             config["model"]!!.jsonPrimitive.content shouldBe "stt-rt-v5"
+            // The compressed uplink (#21) needs a platform AAC encoder, which this off-device test
+            // environment cannot create — so the session must open in the PCM fallback, with the raw
+            // format's fields present. On a device with an encoder it sends "auto" instead.
+            config["audio_format"]!!.jsonPrimitive.content shouldBe "pcm_s16le"
+            config["sample_rate"]!!.jsonPrimitive.int shouldBe 16_000
+            config["num_channels"]!!.jsonPrimitive.int shouldBe 1
         }
     }
 
