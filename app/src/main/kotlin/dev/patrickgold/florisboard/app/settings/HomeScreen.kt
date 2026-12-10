@@ -29,18 +29,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
-import androidx.compose.material.icons.filled.Spellcheck
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -68,7 +61,6 @@ import dev.patrickgold.florisboard.app.PreferenceRecovery
 import dev.patrickgold.florisboard.app.Routes
 import dev.patrickgold.florisboard.dictate.data.stats.DictateStats
 import dev.patrickgold.florisboard.lib.compose.FlorisScreen
-import dev.patrickgold.florisboard.lib.util.launchUrl
 import dev.patrickgold.jetpref.datastore.model.collectAsState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,7 +84,8 @@ import org.florisboard.lib.compose.stringRes
  * from the top is lost. The IME warning cards that used to sit at its top were removed in #18.
  * In #20 the keyboard's own four rows (Keyboard / Smartbar / Gestures / Clipboard) left the
  * list — the screens themselves are untouched — the preview field went away, and the stats
- * card took the plain surface colour of the rows under it.
+ * card took the plain surface colour of the rows under it. In #22 seven more rows left
+ * (Theme / Typing / Media / Translation / Extensions / Other / Help), again rows only.
  */
 @Composable
 fun SettingsAllScreen() = FlorisScreen {
@@ -300,49 +293,16 @@ fun SettingsAllScreen() = FlorisScreen {
             title = stringRes(R.string.settings__localization__title),
             onClick = { navController.navigate(Routes.Settings.Localization) },
         )
-        Preference(
-            icon = Icons.Outlined.Palette,
-            title = stringRes(R.string.settings__theme__title),
-            onClick = { navController.navigate(Routes.Settings.Theme) },
-        )
         // The keyboard's own four rows (Keyboard / Smartbar / Gestures / Clipboard) are not
         // listed here any more (#20, the owner's decision): dictation runs through the
         // floating button beside the keyboard the owner already uses, so those screens had
         // no way to be reached for in this list. Only the rows are gone — the screens, their
         // routes and their settings are untouched, and settings search still lands on them.
-        Preference(
-            icon = Icons.Default.Spellcheck,
-            title = stringRes(R.string.settings__typing__title),
-            onClick = { navController.navigate(Routes.Settings.Typing) },
-        )
-        Preference(
-            icon = Icons.Default.SentimentSatisfiedAlt,
-            title = stringRes(R.string.settings__media__title),
-            onClick = { navController.navigate(Routes.Settings.Media) },
-        )
-        // With the other tools the Smartbar opens (issue #424): it is one, and not a dictation feature.
-        Preference(
-            icon = Icons.Outlined.Translate,
-            title = stringRes(R.string.settings__translation__title),
-            onClick = { navController.navigate(Routes.Settings.Translation) },
-        )
-        Preference(
-            icon = Icons.Default.Extension,
-            title = stringRes(R.string.ext__home__title),
-            onClick = { navController.navigate(Routes.Ext.Home) },
-        )
-        Preference(
-            icon = Icons.Outlined.Build,
-            title = stringRes(R.string.settings__other__title),
-            onClick = { navController.navigate(Routes.Settings.Other) },
-        )
-        // The user guide (Dictate): every feature and setting explained with pictures, on the GitHub wiki.
-        // The screens themselves carry labels only, so this is where the explanations live.
-        Preference(
-            icon = Icons.AutoMirrored.Outlined.HelpOutline,
-            title = stringRes(R.string.settings__help__title),
-            onClick = { context.launchUrl(R.string.dictate__wiki_url) },
-        )
+        // The same cut went further in #22 (the owner's decision again: this list confused
+        // more than it helped): the Theme / Typing / Media / Translation / Extensions /
+        // Other / Help rows are gone too, leaving the stats card, Dictate and Localization
+        // above and About below. As in #20 only the rows are gone — the screens, their
+        // routes and their settings are untouched, and settings search still lands on them.
         Preference(
             icon = Icons.Outlined.Info,
             title = stringRes(R.string.about__title),
