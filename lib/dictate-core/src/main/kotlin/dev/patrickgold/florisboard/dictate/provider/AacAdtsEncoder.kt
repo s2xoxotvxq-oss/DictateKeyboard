@@ -135,7 +135,12 @@ internal class AacAdtsEncoder private constructor(
         val frames = ArrayList<ByteArray>()
         var steps = 0
         while (steps++ < MAX_DRAIN_STEPS) {
-            val index = codec.dequeueOutputBuffer(bufferInfo, if (waitForEos) TIMEOUT_US else 0L)
+            // Streaming waits [TIMEOUT_US] for the first frame instead of polling with 0 (customization
+            // #23): a frame the codec finishes just after a poll would otherwise sit inside the codec
+            // until the next [encode] call — one whole capture chunk later — although it was ready
+            // within milliseconds. The wait only ever bites when nothing is ready, and the loop then
+            // breaks on the first try-again, so each [encode] call waits at most once.
+            val index = codec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US)
             if (index == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (!waitForEos) break
                 continue
