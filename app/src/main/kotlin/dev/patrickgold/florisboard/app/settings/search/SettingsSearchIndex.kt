@@ -227,13 +227,18 @@ object SettingsSearchIndex {
         SettingsSearchEntry(R.string.dictate__learned_title, R.string.dictate__settings_dictionary_title, Routes.Settings.DictateDictionary, parentRes = R.string.dictate__title, anchor = "dictate__learned_title"),
         SettingsSearchEntry(R.string.dictate__mappings_title, R.string.dictate__formatting_title, Routes.Settings.DictateFormatting, parentRes = R.string.dictate__title, anchor = "dictate__mappings_title"),
         SettingsSearchEntry(R.string.dictate__push_to_talk_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__push_to_talk_title"),
-        SettingsSearchEntry(R.string.dictate__realtime_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__realtime_title"),
+        // Repointed by hand (fork customization #22): the on/off switch moved from the
+        // recording screen to the settings top, so search lands there now (no anchor —
+        // the top screen's rows carry none).
+        SettingsSearchEntry(R.string.dictate__realtime_title, R.string.settings__title, Routes.Settings.SettingsRoot),
         SettingsSearchEntry(R.string.dictate__longform_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__longform_title"),
         SettingsSearchEntry(R.string.dictate__smart_turn_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__longform_title"),
         SettingsSearchEntry(R.string.dictate__audio_focus_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__audio_focus_title"),
         SettingsSearchEntry(R.string.dictate__bluetooth_mic_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__bluetooth_mic_title"),
         SettingsSearchEntry(R.string.dictate__audio_source_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__audio_source_title"),
-        SettingsSearchEntry(R.string.dictate__keep_screen_awake_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__keep_screen_awake_title"),
+        // Repointed by hand (fork customization #22): moved to the settings top with the
+        // real-time switch above.
+        SettingsSearchEntry(R.string.dictate__keep_screen_awake_title, R.string.settings__title, Routes.Settings.SettingsRoot),
         SettingsSearchEntry(R.string.dictate__recording_animation_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__recording_animation_title"),
         SettingsSearchEntry(R.string.dictate__skip_silent_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__skip_silent_title"),
         SettingsSearchEntry(R.string.dictate__trim_silent_gaps_title, R.string.dictate__recording_group, Routes.Settings.DictateRecording, parentRes = R.string.dictate__title, anchor = "dictate__trim_silent_gaps_title"),
