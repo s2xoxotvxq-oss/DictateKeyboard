@@ -2309,8 +2309,8 @@ if (!show) {
     /** Applies a transient flash for [durationMs], suppressing live-state updates, then restores them. */
     private fun holdVisual(durationMs: Long, kind: FlashKind) {
         stopTicker()
-        // The flash reads as idle on the character face (customization #24), so its pill goes too;
-        // the result itself is reported by the panel/toast, not by the bubble.
+        // The flash is a resting display (done face on success, idle on failure; customization
+        // #24), so the state pill goes too. It never blocks a tap: a new dictation ends it early.
         hideStatePill()
         skin?.showFlash(kind)
         syncShapeSize()
@@ -2574,7 +2574,7 @@ if (!show) {
 
     /** The character skin's state badge glyph (customization #24); at this level because an
      *  enum class cannot be declared inside the inner BadgeView. */
-    private enum class BadgeGlyph { MIC, STOP, DOTS }
+    private enum class BadgeGlyph { MIC, STOP, DOTS, CHECK }
 
     private inner class RingSkin(context: Context) : BubbleSkin {
         // Filled core with the ring set a touch outside it: a small transparent gap so the ring reads as a
@@ -3228,9 +3228,24 @@ if (!show) {
 
         override val visualInset: Int = (viewSize - coreSize) / 2
 
+        /**
+         * The four expression faces (customization #24 fix3): idle, recording (paused included),
+         * transcribing/rewording, and the brief done face after a successful finish. A face that
+         * fails to load falls back to the idle one, so a broken asset can never blank the bubble.
+         */
+        private val idleFace: Bitmap? = loadFaceBitmap(R.drawable.dictate_bubble_face)
+        private val recordingFace: Bitmap? =
+            loadFaceBitmap(R.drawable.dictate_bubble_face_recording) ?: idleFace
+        private val transcribingFace: Bitmap? =
+            loadFaceBitmap(R.drawable.dictate_bubble_face_transcribing) ?: idleFace
+        private val doneFace: Bitmap? =
+            loadFaceBitmap(R.drawable.dictate_bubble_face_done) ?: idleFace
+        /** The bitmap the face view currently shows; lets [setFace] skip no-op swaps. */
+        private var shownFace: Bitmap? = idleFace
+
         private val glow = GlowView(context)
         private val face = ImageView(context).apply {
-            setImageBitmap(loadFaceBitmap())
+            setImageBitmap(idleFace)
             elevation = sdpf(6f)
         }
         private val ring = RingView(context)
@@ -3263,6 +3278,8 @@ if (!show) {
         override fun applyState(state: DictateController.UiState) {
             when (state) {
                 is DictateController.UiState.Recording -> {
+                    // Paused recording wears the same face: it is still this dictation, held.
+                    setFace(recordingFace)
                     stopSpin()
                     setRing(color(R.color.dictate_overlay_recording), dashed = false)
                     setBadge(BadgeGlyph.STOP, color(R.color.dictate_overlay_recording))
@@ -3274,6 +3291,7 @@ if (!show) {
                 is DictateController.UiState.Transcribing,
                 is DictateController.UiState.Rewording,
                 -> {
+                    setFace(transcribingFace)
                     setRing(PANEL_ACCENT, dashed = true)
                     setBadge(BadgeGlyph.DOTS, PANEL_ACCENT)
                     setVoiceLevel(0f)
@@ -3285,11 +3303,17 @@ if (!show) {
         }
 
         /**
-         * Success and failure return the bubble to idle (customization #24); the result is reported
-         * by the panel/toast beside it, not by recolouring the face's ring.
+         * The terminal marks (customization #24 fix3). Success shows the done face — wink, purple
+         * ring, purple check badge — for the controller's success hold (about 1.5 s), then the hold
+         * ends and the idle face returns. A tap during the hold starts the next dictation as usual:
+         * the hold is display-only and the new Recording state ends it early. Failure shows no done
+         * face at all; it returns straight to idle and the panel/toast reports the result.
          */
         override fun showFlash(kind: FlashKind) {
-            showIdle()
+            when (kind) {
+                FlashKind.SUCCESS -> showDone()
+                FlashKind.ERROR -> showIdle()
+            }
         }
 
         override fun onRecordingTick(level: Float, elapsedMs: Long) {
@@ -3301,13 +3325,31 @@ if (!show) {
             stopSpin()
         }
 
-        /** Idle: solid deep-blue ring, blue mic badge, no glow, no movement at all. */
+        /** Idle: idle face, solid deep-blue ring, blue mic badge, no glow, no movement at all. */
         private fun showIdle() {
+            setFace(idleFace)
             stopSpin()
             setRing(PANEL_PRIMARY, dashed = false)
             setBadge(BadgeGlyph.MIC, PANEL_PRIMARY)
             setVoiceLevel(0f)
             recDot.visibility = View.GONE
+        }
+
+        /** Done: wink face, solid purple ring, purple check badge, no glow, no movement. */
+        private fun showDone() {
+            setFace(doneFace)
+            stopSpin()
+            setRing(DONE_PURPLE, dashed = false)
+            setBadge(BadgeGlyph.CHECK, DONE_PURPLE)
+            setVoiceLevel(0f)
+            recDot.visibility = View.GONE
+        }
+
+        /** Swaps the expression face, skipping the swap when that face is already up. */
+        private fun setFace(bitmap: Bitmap?) {
+            if (shownFace === bitmap) return
+            shownFace = bitmap
+            face.setImageBitmap(bitmap)
         }
 
         private fun setRing(colorValue: Int, dashed: Boolean) {
@@ -3356,16 +3398,17 @@ if (!show) {
         }
 
         /**
-         * The B artwork as a round face bitmap: centre-cropped to a square, then drawn at
-         * [FACE_SCALE] inside a cream disc and clipped to the disc's circle. The scale keeps the
-         * artwork's own bottom-right mic badge inside the circle — its outer edge sits at about
-         * 0.56 of the half-width, and 0.56 × 0.85 ≈ 0.48 < 0.5 — where the drawn state badge
-         * (customization #24) now covers it. The hair at the square's corners is clipped by the
-         * circle, as the design intends. The disc behind is the design cream, close to the
-         * artwork's own background, so the inset reads as a thin cream rim rather than a frame.
+         * One expression artwork as a round face bitmap: centre-cropped to a square, then drawn at
+         * [FACE_SCALE] inside a cream disc and clipped to the disc's circle. The hair at the
+         * square's corners is clipped by the circle, as the design intends. The disc behind is the
+         * design cream, close to the artwork's own background, so the inset reads as a thin cream
+         * rim rather than a frame. Any load failure returns null and the caller falls back to the
+         * idle face (customization #24 fix3).
          */
-                   private fun loadFaceBitmap(): Bitmap? {
-                       val raw = BitmapFactory.decodeResource(context.resources, R.drawable.dictate_bubble_face)
+        private fun loadFaceBitmap(resId: Int): Bitmap? =
+            runCatching { loadFaceBitmapOrNull(resId) }.getOrNull()
+                   private fun loadFaceBitmapOrNull(resId: Int): Bitmap? {
+                       val raw = BitmapFactory.decodeResource(context.resources, resId)
                            ?: return null
                        val side = minOf(raw.width, raw.height)
                        val square = Bitmap.createBitmap(raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side)
@@ -3419,8 +3462,8 @@ if (!show) {
 
         /**
          * The round state badge at the ring's lower right: a coloured disc with a white border and a
-         * white glyph — mic while idle, stop square while recording, "…" while converting. Drawn
-         * rather than icon-fonted so the three shapes stay bold at badge size.
+         * white glyph — mic while idle, stop square while recording, "…" while converting, check
+         * when done. Drawn rather than icon-fonted so the shapes stay bold at badge size.
          */
         private inner class BadgeView(context: Context) : View(context) {
             var glyph: BadgeGlyph = BadgeGlyph.MIC
@@ -3452,6 +3495,20 @@ if (!show) {
                         for (offset in floatArrayOf(-0.19f, 0f, 0.19f)) {
                             canvas.drawCircle(cx + offset * d, cy, r, paint)
                         }
+                    }
+                    BadgeGlyph.CHECK -> {
+                        // A bold tick: short arm down to the vertex, long arm up to the right.
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = d * 0.09f
+                        paint.strokeCap = Paint.Cap.ROUND
+                        paint.strokeJoin = Paint.Join.ROUND
+                        val tick = Path().apply {
+                            moveTo(cx - d * 0.20f, cy + d * 0.01f)
+                            lineTo(cx - d * 0.06f, cy + d * 0.16f)
+                            lineTo(cx + d * 0.22f, cy - d * 0.18f)
+                        }
+                        canvas.drawPath(tick, paint)
+                        paint.style = Paint.Style.FILL
                     }
                     BadgeGlyph.MIC -> {
                         // The capsule, the cradle arc under it, and the stem to its foot.
@@ -3807,7 +3864,8 @@ if (!show) {
 
     private companion object {
         private const val ERROR_HOLD_MS = 1800L
-        private const val SUCCESS_HOLD_MS = 1700L
+        /** How long the done face stays up after a successful finish (customization #24 fix3). */
+        private const val SUCCESS_HOLD_MS = 1500L
 
         /**
          * Taps closer together than this are one tap, not two (customization #20). Rapid-fire
@@ -3869,6 +3927,8 @@ if (!show) {
          */
         private const val PANEL_PRIMARY = 0xFF1656C3.toInt()
         private const val PANEL_ACCENT = 0xFF6BC5FF.toInt()
+        /** The done state's purple ring and badge (customization #24 fix3), from the approved d panel. */
+        private const val DONE_PURPLE = 0xFF8E5BD6.toInt()
         private const val PANEL_TEXT = 0xFF151412.toInt()
         private const val PANEL_SURFACE = 0xFFFFFEF1.toInt()
 
