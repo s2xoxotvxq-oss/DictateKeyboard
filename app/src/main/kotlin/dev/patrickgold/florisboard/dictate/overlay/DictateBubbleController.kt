@@ -894,7 +894,7 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
     }
 
     private fun createStatePillView(): TextView = TextView(context).apply {
-        setTextColor(color(R.color.dictate_panel_text))
+        setTextColor(PANEL_TEXT)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         typeface = Typeface.DEFAULT_BOLD
         val hz = sdp(10)
@@ -905,8 +905,8 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = sdpf(999f)
-            setColor(color(R.color.dictate_panel_surface))
-            setStroke(sdp(1).coerceAtLeast(1), color(R.color.dictate_panel_primary))
+            setColor(PANEL_SURFACE)
+            setStroke(sdp(1).coerceAtLeast(1), PANEL_PRIMARY)
         }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -2572,6 +2572,10 @@ if (!show) {
 
     private enum class RingMode { SOLID, SPIN, PULSE }
 
+    /** The character skin's state badge glyph (customization #24); at this level because an
+     *  enum class cannot be declared inside the inner BadgeView. */
+    private enum class BadgeGlyph { MIC, STOP, DOTS }
+
     private inner class RingSkin(context: Context) : BubbleSkin {
         // Filled core with the ring set a touch outside it: a small transparent gap so the ring reads as a
         // ring, but not so wide that it looks detached (a middle ground between the two earlier extremes).
@@ -3260,8 +3264,8 @@ if (!show) {
             when (state) {
                 is DictateController.UiState.Recording -> {
                     stopSpin()
-                    setRing(R.color.dictate_overlay_recording, dashed = false)
-                    setBadge(BadgeView.Glyph.STOP, R.color.dictate_overlay_recording)
+                    setRing(color(R.color.dictate_overlay_recording), dashed = false)
+                    setBadge(BadgeGlyph.STOP, color(R.color.dictate_overlay_recording))
                     glow.glowColor = RECORD_GLOW_PINK
                     smoothed = 0f
                     setVoiceLevel(0f) // the ticker drives it from the live amplitude
@@ -3270,8 +3274,8 @@ if (!show) {
                 is DictateController.UiState.Transcribing,
                 is DictateController.UiState.Rewording,
                 -> {
-                    setRing(R.color.dictate_panel_accent, dashed = true)
-                    setBadge(BadgeView.Glyph.DOTS, R.color.dictate_panel_accent)
+                    setRing(PANEL_ACCENT, dashed = true)
+                    setBadge(BadgeGlyph.DOTS, PANEL_ACCENT)
                     setVoiceLevel(0f)
                     recDot.visibility = View.GONE
                     startSpin()
@@ -3300,22 +3304,22 @@ if (!show) {
         /** Idle: solid deep-blue ring, blue mic badge, no glow, no movement at all. */
         private fun showIdle() {
             stopSpin()
-            setRing(R.color.dictate_panel_primary, dashed = false)
-            setBadge(BadgeView.Glyph.MIC, R.color.dictate_panel_primary)
+            setRing(PANEL_PRIMARY, dashed = false)
+            setBadge(BadgeGlyph.MIC, PANEL_PRIMARY)
             setVoiceLevel(0f)
             recDot.visibility = View.GONE
         }
 
-        private fun setRing(colorRes: Int, dashed: Boolean) {
-            ring.ringColor = color(colorRes)
+        private fun setRing(colorValue: Int, dashed: Boolean) {
+            ring.ringColor = colorValue
             ring.dashed = dashed
             if (!dashed) ring.angle = 0f
             ring.invalidate()
         }
 
-        private fun setBadge(glyph: BadgeView.Glyph, colorRes: Int) {
+        private fun setBadge(glyph: BadgeGlyph, colorValue: Int) {
             badge.glyph = glyph
-            badge.badgeColor = color(colorRes)
+            badge.badgeColor = colorValue
             badge.invalidate()
         }
 
@@ -3389,7 +3393,7 @@ if (!show) {
          * for its colour to read at bubble size; the face shows through inside it.
          */
         private inner class RingView(context: Context) : View(context) {
-            var ringColor: Int = color(R.color.dictate_panel_primary)
+            var ringColor: Int = PANEL_PRIMARY
             var dashed: Boolean = false
             /** Rotation of the dash pattern, driven by the skin's spin animator while converting. */
             var angle: Float = 0f
@@ -3419,10 +3423,8 @@ if (!show) {
          * rather than icon-fonted so the three shapes stay bold at badge size.
          */
         private inner class BadgeView(context: Context) : View(context) {
-            enum class Glyph { MIC, STOP, DOTS }
-
-            var glyph: Glyph = Glyph.MIC
-            var badgeColor: Int = color(R.color.dictate_panel_primary)
+            var glyph: BadgeGlyph = BadgeGlyph.MIC
+            var badgeColor: Int = PANEL_PRIMARY
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
             override fun onDraw(canvas: Canvas) {
@@ -3438,20 +3440,20 @@ if (!show) {
                 canvas.drawCircle(cx, cy, d / 2f - border, paint)
                 paint.color = Color.WHITE
                 when (glyph) {
-                    Glyph.STOP -> {
+                    BadgeGlyph.STOP -> {
                         val half = d * 0.18f
                         canvas.drawRoundRect(
                             RectF(cx - half, cy - half, cx + half, cy + half),
                             d * 0.06f, d * 0.06f, paint,
                         )
                     }
-                    Glyph.DOTS -> {
+                    BadgeGlyph.DOTS -> {
                         val r = d * 0.06f
                         for (offset in floatArrayOf(-0.19f, 0f, 0.19f)) {
                             canvas.drawCircle(cx + offset * d, cy, r, paint)
                         }
                     }
-                    Glyph.MIC -> {
+                    BadgeGlyph.MIC -> {
                         // The capsule, the cradle arc under it, and the stem to its foot.
                         val capW = d * 0.11f
                         canvas.drawRoundRect(
@@ -3859,6 +3861,16 @@ if (!show) {
 
         /** The pale-pink recording glow behind the character face (customization #24). */
         private const val RECORD_GLOW_PINK = 0xFFFFB7C9.toInt()
+
+        /**
+         * The fixed panel colours of the state display (customization #24): deep blue, light blue,
+         * ink and cream. Direct values, not colour resources, so the bubble never depends on a
+         * colours file being present.
+         */
+        private const val PANEL_PRIMARY = 0xFF1656C3.toInt()
+        private const val PANEL_ACCENT = 0xFF6BC5FF.toInt()
+        private const val PANEL_TEXT = 0xFF151412.toInt()
+        private const val PANEL_SURFACE = 0xFFFFFEF1.toInt()
 
         /** Aurora orb (#253): three blobs, started apart and orbiting at rates that never quite repeat. */
         private const val FULL_TURN = 6.2831855f
