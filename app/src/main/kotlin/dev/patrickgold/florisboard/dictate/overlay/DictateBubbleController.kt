@@ -22,6 +22,7 @@ import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -153,6 +154,17 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
     private var previewHost: FrameLayout? = null
     private var previewParams: WindowManager.LayoutParams? = null
     private var previewAdded = false
+
+    /**
+     * The small state pill under the bubble (customization #24): the elapsed time while recording,
+     * "Transcribing…" while converting, nothing while idle. Its own untouchable window, like the
+     * preview, so the bubble's size and tap area never change with the state.
+     */
+    private var statePillView: TextView? = null
+    private var statePillParams: WindowManager.LayoutParams? = null
+    private var statePillAdded = false
+    /** The text the pill currently shows; lets the ticker skip no-op updates between seconds. */
+    private var statePillText: String = ""
     /** The standing result card of a refused floating-button insert (customization #5). */
     private var resultCardView: LinearLayout? = null
     private var resultCardHeadline: TextView? = null
@@ -392,6 +404,7 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
                 manageKeepScreenOn(state)
                 manageCancel(state, show)
                 managePause(state, show)
+                manageStatePill(state, show)
                 // Track when a dictation just finished so the undo button is offered only in that
                 // window (until the next recording), not perpetually from a stale cached result.
                 if (state is DictateController.UiState.Recording) {
@@ -484,6 +497,7 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
         hidePause()
         hideUndo()
         hidePreview()
+        hideStatePill()
     }
 
     // --- Cancel button (shown while recording) ---------------------------------------------------
@@ -816,6 +830,128 @@ class DictateBubbleController(private val service: DictateAccessibilityService) 
             card.layoutParams = clp
         }
         if (previewAdded) runCatching { windowManager.updateViewLayout(host, plp) }
+    }
+
+    // --- State pill (customization #24) ------------------------------------------------------------
+
+    /**
+     * The pill under the bubble that says what the button is doing, in words or numbers: the elapsed
+     * time while recording, "Transcribing…" while the transcript is being worked on, and nothing at
+     * all while idle — the idle bubble keeps its resting size, and the pill is the one part of the
+     * state display that cannot be misread at a glance. It lives in its own untouchable window so
+     * showing it never changes the bubble's size or tap area.
+     */
+    private fun manageStatePill(state: DictateController.UiState, shown: Boolean) {
+        if (!shown || holding) {
+            hideStatePill()
+            return
+        }
+        when (state) {
+            is DictateController.UiState.Recording ->
+                showStatePill(formatPillElapsed(elapsedOf(state)))
+            is DictateController.UiState.Transcribing,
+            is DictateController.UiState.Rewording,
+            -> showStatePill(context.getString(R.string.dictate__status_transcribing))
+            else -> hideStatePill()
+        }
+    }
+
+    /** The recording ticker's once-a-second refresh of the elapsed pill; a no-op between seconds. */
+    private fun updateStatePillElapsed(elapsedMs: Long) {
+        if (!statePillAdded) return
+        val text = formatPillElapsed(elapsedMs)
+        if (text != statePillText) showStatePill(text)
+    }
+
+    private fun formatPillElapsed(ms: Long): String {
+        val totalSec = (ms / 1000).toInt()
+        return "%d:%02d".format(totalSec / 60, totalSec % 60)
+    }
+
+    private fun showStatePill(text: String) {
+        val pill = statePillView ?: createStatePillView().also { statePillView = it }
+        if (text != statePillText) {
+            statePillText = text
+            pill.text = text
+        }
+        if (!statePillAdded) {
+            val lp = statePillParams ?: createStatePillParams().also { statePillParams = it }
+            positionStatePill()
+            runCatching {
+                windowManager.addView(pill, lp)
+                statePillAdded = true
+            }
+        } else {
+            positionStatePill()
+        }
+    }
+
+    private fun hideStatePill() {
+        val pill = statePillView
+        if (statePillAdded && pill != null) runCatching { windowManager.removeView(pill) }
+        statePillAdded = false
+        statePillText = ""
+    }
+
+    private fun createStatePillView(): TextView = TextView(context).apply {
+        setTextColor(color(R.color.dictate_panel_text))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        typeface = Typeface.DEFAULT_BOLD
+        val hz = sdp(10)
+        val vt = sdp(4)
+        setPadding(hz, vt, hz, vt)
+        // A hairline border instead of a shadow: the window is exactly the pill's size, so a shadow
+        // would be clipped to a hard edge (the preview card solves this with a larger host window).
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = sdpf(999f)
+            setColor(color(R.color.dictate_panel_surface))
+            setStroke(sdp(1).coerceAtLeast(1), color(R.color.dictate_panel_primary))
+        }
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun createStatePillParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT,
+    ).apply { gravity = Gravity.TOP or Gravity.START }
+
+    /**
+     * Centred under the bubble's visible shape, following it as it is dragged ([pushBubble] calls
+     * this); above the bubble instead when there is no room below, so parking at the bottom edge
+     * never pushes the pill off screen. The pill is measured rather than wrap-sized by the window
+     * manager, so its position is worked out for the size it actually is.
+     */
+    private fun positionStatePill() {
+        val lp = statePillParams ?: return
+        val pill = statePillView ?: return
+        val blp = params ?: return
+        val s = skin ?: return
+        pill.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val w = pill.measuredWidth
+        val h = pill.measuredHeight
+        if (w == 0 || h == 0) return
+        lp.width = w
+        lp.height = h
+        val bubbleLeft = leftX()
+        lp.x = (bubbleLeft + s.shapeWidth / 2 - w / 2)
+            .coerceIn(0, (screenWidth() - w).coerceAtLeast(0))
+        val gap = sdp(2)
+        val below = blp.y + s.shapeHeight - s.visualInset + gap
+        lp.y = if (below + h <= screenHeight()) {
+            below
+        } else {
+            (blp.y + s.visualInset - gap - h).coerceAtLeast(0)
+        }
+        if (statePillAdded) runCatching { windowManager.updateViewLayout(pill, lp) }
     }
 
         // --- Result card (a refused insert's text, customization #5) ---------------------------------
@@ -1500,6 +1636,9 @@ if (!show) {
         previewView = null
         previewHost = null
         previewParams = null
+        statePillView = null
+        statePillParams = null
+        statePillText = ""
         undoView = null
         undoParams = null
         lastAppliedState = null // fresh skin starts blank; force the next applyState to paint it
@@ -1823,6 +1962,7 @@ if (!show) {
         val lp = params
         if (added && v != null && lp != null) runCatching { windowManager.updateViewLayout(v, lp) }
         positionVisual()
+        positionStatePill()
     }
 
     /**
@@ -2169,6 +2309,9 @@ if (!show) {
     /** Applies a transient flash for [durationMs], suppressing live-state updates, then restores them. */
     private fun holdVisual(durationMs: Long, kind: FlashKind) {
         stopTicker()
+        // The flash reads as idle on the character face (customization #24), so its pill goes too;
+        // the result itself is reported by the panel/toast, not by the bubble.
+        hideStatePill()
         skin?.showFlash(kind)
         syncShapeSize()
         lastAppliedState = null // the flash overwrote the visuals; force a re-apply when it ends
@@ -2182,6 +2325,7 @@ if (!show) {
             val current = DictateController.state.value
             applyState(current)
             manageTicker(current)
+            manageStatePill(current, added)
         }
     }
 
@@ -2221,6 +2365,7 @@ if (!show) {
                 }
                 val elapsed = rec?.let { elapsedOf(it) } ?: 0L
                 skin?.onRecordingTick(level, elapsed)
+                updateStatePillElapsed(elapsed)
                 delay(TICK_MS)
             }
         }
@@ -3057,121 +3202,164 @@ if (!show) {
 
     // --- Character skin (customization #6) -------------------------------------------------------
 
-/**
- * The Pon-chan face button (design ver.1, customization #6): the B artwork as a circular face,
-  * with the state read from a ring around it and a glow behind it, in the Orb's geometry so every
-   * placement rule behaves as before. The face itself never changes — recording reddens the ring
-    * and drives the glow from the voice, transcribing and rewording breathe, and the success/error
-     * flashes recolour the ring — because the artwork already carries its mic badge, and swapping
-      * the picture out mid-dictation would lose the character.
-       */
-       private inner class CharacterSkin(context: Context) : BubbleSkin {
-           private val viewSize = sdp(64)
-           private val coreSize = sdp(48)
+    /**
+     * The Pon-chan face button (design ver.1, customization #6; state display ver.1, customization
+     * #24): the B artwork as a circular face, the same face in every state — at this size an
+     * expression cannot be read, so the state is carried by the ring's colour and shape, the round
+     * badge at the lower right, and movement alone. Idle is a solid deep-blue ring and a blue mic
+     * badge, completely still. Recording is a solid red ring with a pale-pink voice glow, a red
+     * dot at the upper right that swells with the voice, and a red stop badge. Transcribing (and
+     * rewording, the same "working on it" moment) is a rotating dashed light-blue ring with a
+     * light-blue "…" badge — dashed, rotating and labelled, because idle and converting are both
+     * blue and were the pair most easily confused. The bubble itself never grows or shrinks with
+     * the state; only the glow and the dot move, both capped. The elapsed/transcribing pill under
+     * the bubble is the controller's ([manageStatePill]), not the skin's.
+     */
+    private inner class CharacterSkin(context: Context) : BubbleSkin {
+        private val viewSize = sdp(64)
+        private val coreSize = sdp(48)
+        /** The badge's diameter: about four tenths of the face, so its glyph reads at bubble size. */
+        private val badgeSize = (coreSize * 0.4f).toInt()
+        private val dotViewSize = sdp(18)
 
-           override val visualInset: Int = (viewSize - coreSize) / 2
+        override val visualInset: Int = (viewSize - coreSize) / 2
 
-           private val glow = GlowView(context)
-           private val face = ImageView(context).apply {
-               setImageBitmap(loadFaceBitmap())
-               elevation = sdpf(6f)
-           }
-           private val ring = RingView(context)
-           private var breatheAnim: ValueAnimator? = null
-           private var smoothed = 0f
+        private val glow = GlowView(context)
+        private val face = ImageView(context).apply {
+            setImageBitmap(loadFaceBitmap())
+            elevation = sdpf(6f)
+        }
+        private val ring = RingView(context)
+        private val badge = BadgeView(context)
+        private val recDot = RecDotView(context)
+        private var spinAnim: ValueAnimator? = null
+        private var smoothed = 0f
 
-           override val shapeWidth: Int get() = viewSize
-           override val shapeHeight: Int get() = viewSize
+        override val shapeWidth: Int get() = viewSize
+        override val shapeHeight: Int get() = viewSize
 
-           override val root: View = FrameLayout(context).apply {
-               addView(glow, FrameLayout.LayoutParams(viewSize, viewSize))
-               addView(face, FrameLayout.LayoutParams(coreSize, coreSize, Gravity.CENTER))
-               addView(ring, FrameLayout.LayoutParams(viewSize, viewSize))
-           }
+        override val root: View = FrameLayout(context).apply {
+            // The badge and the recording dot sit centred on the ring at its lower-right and
+            // upper-right diagonals, inside the canvas the glow already reserves.
+            val diagonal = (coreSize / 2f + sdp(2)) * 0.7071f
+            addView(glow, FrameLayout.LayoutParams(viewSize, viewSize))
+            addView(face, FrameLayout.LayoutParams(coreSize, coreSize, Gravity.CENTER))
+            addView(ring, FrameLayout.LayoutParams(viewSize, viewSize))
+            addView(badge, FrameLayout.LayoutParams(badgeSize, badgeSize, Gravity.CENTER).also {
+                badge.translationX = diagonal
+                badge.translationY = diagonal
+            })
+            addView(recDot, FrameLayout.LayoutParams(dotViewSize, dotViewSize, Gravity.CENTER).also {
+                recDot.translationX = diagonal
+                recDot.translationY = -diagonal
+                recDot.visibility = View.GONE
+            })
+        }
 
-           override fun applyState(state: DictateController.UiState) {
-               stopBreathe()
-               when (state) {
-                   is DictateController.UiState.Recording -> {
-                       setRing(R.color.dictate_overlay_recording)
-                       glow.glowColor = color(R.color.dictate_overlay_recording)
-                       smoothed = 0f
-                       setGlow(0f) // the ticker drives it from the live amplitude
-                   }
-                   is DictateController.UiState.Transcribing -> {
-                       setRing(R.color.dictate_overlay_accent)
-                       startBreathe(R.color.dictate_overlay_accent)
-                   }
-                   is DictateController.UiState.Rewording -> {
-                       setRing(R.color.dictate_overlay_rewording)
-                       startBreathe(R.color.dictate_overlay_rewording)
-                   }
-                   else -> {
-                       setRing(R.color.dictate_overlay_accent)
-                       setGlow(0f)
-                   }
-               }
-           }
+        override fun applyState(state: DictateController.UiState) {
+            when (state) {
+                is DictateController.UiState.Recording -> {
+                    stopSpin()
+                    setRing(R.color.dictate_overlay_recording, dashed = false)
+                    setBadge(BadgeView.Glyph.STOP, R.color.dictate_overlay_recording)
+                    glow.glowColor = RECORD_GLOW_PINK
+                    smoothed = 0f
+                    setVoiceLevel(0f) // the ticker drives it from the live amplitude
+                    recDot.visibility = View.VISIBLE
+                }
+                is DictateController.UiState.Transcribing,
+                is DictateController.UiState.Rewording,
+                -> {
+                    setRing(R.color.dictate_panel_accent, dashed = true)
+                    setBadge(BadgeView.Glyph.DOTS, R.color.dictate_panel_accent)
+                    setVoiceLevel(0f)
+                    recDot.visibility = View.GONE
+                    startSpin()
+                }
+                else -> showIdle()
+            }
+        }
 
-           override fun showFlash(kind: FlashKind) {
-               stopBreathe()
-               setGlow(0f)
-               when (kind) {
-                   FlashKind.ERROR -> setRing(R.color.dictate_overlay_recording)
-                   FlashKind.SUCCESS -> setRing(R.color.dictate_overlay_success)
-               }
-           }
+        /**
+         * Success and failure return the bubble to idle (customization #24); the result is reported
+         * by the panel/toast beside it, not by recolouring the face's ring.
+         */
+        override fun showFlash(kind: FlashKind) {
+            showIdle()
+        }
 
-           override fun onRecordingTick(level: Float, elapsedMs: Long) {
-               smoothed += (level - smoothed) * 0.35f
-               setGlow(smoothed)
-           }
+        override fun onRecordingTick(level: Float, elapsedMs: Long) {
+            smoothed += (level - smoothed) * 0.35f
+            setVoiceLevel(smoothed)
+        }
 
-           override fun destroy() {
-               stopBreathe()
-           }
+        override fun destroy() {
+            stopSpin()
+        }
 
-           private fun setRing(colorRes: Int) {
-               ring.ringColor = color(colorRes)
-               ring.invalidate()
-           }
+        /** Idle: solid deep-blue ring, blue mic badge, no glow, no movement at all. */
+        private fun showIdle() {
+            stopSpin()
+            setRing(R.color.dictate_panel_primary, dashed = false)
+            setBadge(BadgeView.Glyph.MIC, R.color.dictate_panel_primary)
+            setVoiceLevel(0f)
+            recDot.visibility = View.GONE
+        }
 
-           /** Drives the glow radius/alpha and a subtle face scale from a 0..1 level (as the Orb). */
-           private fun setGlow(level: Float) {
-               val l = level.coerceIn(0f, 1f)
-               glow.level = l
-               glow.invalidate()
-               val s = 1f + l * 0.06f
-               face.scaleX = s
-               face.scaleY = s
-           }
+        private fun setRing(colorRes: Int, dashed: Boolean) {
+            ring.ringColor = color(colorRes)
+            ring.dashed = dashed
+            if (!dashed) ring.angle = 0f
+            ring.invalidate()
+        }
 
-           private fun startBreathe(colorRes: Int) {
-               glow.glowColor = color(colorRes)
-               breatheAnim?.cancel()
-               breatheAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-                   duration = 1100
-                   repeatCount = ValueAnimator.INFINITE
-                   repeatMode = ValueAnimator.REVERSE
-                   addUpdateListener { setGlow(0.2f + 0.5f * (it.animatedValue as Float)) }
-                   start()
-               }
-           }
+        private fun setBadge(glyph: BadgeView.Glyph, colorRes: Int) {
+            badge.glyph = glyph
+            badge.badgeColor = color(colorRes)
+            badge.invalidate()
+        }
 
-           private fun stopBreathe() {
-               breatheAnim?.cancel()
-               breatheAnim = null
-           }
+        /**
+         * Drives the pink glow and the recording dot from a 0..1 voice level. The face itself does
+         * not scale: only the light and the dot swell, and both are capped inside their views.
+         */
+        private fun setVoiceLevel(level: Float) {
+            val l = level.coerceIn(0f, 1f)
+            glow.level = l
+            glow.invalidate()
+            recDot.level = l
+            recDot.invalidate()
+        }
 
-           /**
-            * The B artwork as a round face bitmap: centre-cropped to a square, then drawn at
-             * [FACE_SCALE] inside a cream disc and clipped to the disc's circle. The scale is what
-              * keeps the artwork's bottom-right mic badge inside the circle — the badge's outer edge
-               * sits at about 0.56 of the half-width, and 0.56 × 0.85 ≈ 0.48 < 0.5 — while the hair at
-                * the square's corners is clipped by the circle, as the design intends. The disc behind
-                 * is the design cream, close to the artwork's own background, so the inset reads as a
-                  * thin cream rim rather than a frame.
-                   */
+        /** Rotates the dashed converting ring; a dashed ring only means "working" while it turns. */
+        private fun startSpin() {
+            if (spinAnim?.isStarted == true) return
+            spinAnim = ValueAnimator.ofFloat(0f, 360f).apply {
+                duration = 2400
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    ring.angle = it.animatedValue as Float
+                    ring.invalidate()
+                }
+                start()
+            }
+        }
+
+        private fun stopSpin() {
+            spinAnim?.cancel()
+            spinAnim = null
+        }
+
+        /**
+         * The B artwork as a round face bitmap: centre-cropped to a square, then drawn at
+         * [FACE_SCALE] inside a cream disc and clipped to the disc's circle. The scale keeps the
+         * artwork's own bottom-right mic badge inside the circle — its outer edge sits at about
+         * 0.56 of the half-width, and 0.56 × 0.85 ≈ 0.48 < 0.5 — where the drawn state badge
+         * (customization #24) now covers it. The hair at the square's corners is clipped by the
+         * circle, as the design intends. The disc behind is the design cream, close to the
+         * artwork's own background, so the inset reads as a thin cream rim rather than a frame.
+         */
                    private fun loadFaceBitmap(): Bitmap? {
                        val raw = BitmapFactory.decodeResource(context.resources, R.drawable.dictate_bubble_face)
                            ?: return null
@@ -3196,35 +3384,135 @@ if (!show) {
                        return out
                    }
 
-                   /** A thin ring hugging the face, recoloured per state; the face shows through inside it. */
-                   private inner class RingView(context: Context) : View(context) {
-                       var ringColor: Int = accentColor
-                       private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        /**
+         * The ring hugging the face, recoloured per state and dashed while converting. Thick enough
+         * for its colour to read at bubble size; the face shows through inside it.
+         */
+        private inner class RingView(context: Context) : View(context) {
+            var ringColor: Int = color(R.color.dictate_panel_primary)
+            var dashed: Boolean = false
+            /** Rotation of the dash pattern, driven by the skin's spin animator while converting. */
+            var angle: Float = 0f
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            private val dashEffect = DashPathEffect(floatArrayOf(sdpf(6f), sdpf(4f)), 0f)
 
-                       override fun onDraw(canvas: Canvas) {
-                           val stroke = sdpf(2.5f)
-                           paint.strokeWidth = stroke
-                           paint.color = ringColor
-                           val r = coreSize / 2f + sdpf(2f)
-                           canvas.drawCircle(width / 2f, height / 2f, r - stroke / 2f, paint)
-                       }
-                   }
+            override fun onDraw(canvas: Canvas) {
+                val stroke = sdpf(3.5f)
+                paint.strokeWidth = stroke
+                paint.color = ringColor
+                paint.pathEffect = if (dashed) dashEffect else null
+                val r = coreSize / 2f + sdpf(2f)
+                if (dashed && angle != 0f) {
+                    canvas.save()
+                    canvas.rotate(angle, width / 2f, height / 2f)
+                    canvas.drawCircle(width / 2f, height / 2f, r - stroke / 2f, paint)
+                    canvas.restore()
+                } else {
+                    canvas.drawCircle(width / 2f, height / 2f, r - stroke / 2f, paint)
+                }
+            }
+        }
 
-                   /** The Orb's voice glow, kept so recording reads the same way behind the face. */
-                   private inner class GlowView(context: Context) : View(context) {
-                       var glowColor: Int = color(R.color.dictate_overlay_accent)
-                       var level: Float = 0f
-                       private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        /**
+         * The round state badge at the ring's lower right: a coloured disc with a white border and a
+         * white glyph — mic while idle, stop square while recording, "…" while converting. Drawn
+         * rather than icon-fonted so the three shapes stay bold at badge size.
+         */
+        private inner class BadgeView(context: Context) : View(context) {
+            enum class Glyph { MIC, STOP, DOTS }
 
-                       override fun onDraw(canvas: Canvas) {
-                           if (level <= 0.01f || width == 0) return
-                           val cx = width / 2f
-                           val cy = height / 2f
-                           val coreRadiusPx = coreSize / 2f
-                           val glowR = coreRadiusPx + sdpf(2f) + level * sdpf(8f)
-                           if (glowR <= coreRadiusPx) return
-                           val inner = (coreRadiusPx / glowR).coerceIn(0f, 0.95f)
-                           val a = (50 + level * 150f).toInt().coerceIn(0, 255)
+            var glyph: Glyph = Glyph.MIC
+            var badgeColor: Int = color(R.color.dictate_panel_primary)
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+            override fun onDraw(canvas: Canvas) {
+                if (width == 0) return
+                val d = width.toFloat()
+                val cx = d / 2f
+                val cy = height / 2f
+                val border = sdpf(2f)
+                paint.style = Paint.Style.FILL
+                paint.color = Color.WHITE
+                canvas.drawCircle(cx, cy, d / 2f, paint)
+                paint.color = badgeColor
+                canvas.drawCircle(cx, cy, d / 2f - border, paint)
+                paint.color = Color.WHITE
+                when (glyph) {
+                    Glyph.STOP -> {
+                        val half = d * 0.18f
+                        canvas.drawRoundRect(
+                            RectF(cx - half, cy - half, cx + half, cy + half),
+                            d * 0.06f, d * 0.06f, paint,
+                        )
+                    }
+                    Glyph.DOTS -> {
+                        val r = d * 0.06f
+                        for (offset in floatArrayOf(-0.19f, 0f, 0.19f)) {
+                            canvas.drawCircle(cx + offset * d, cy, r, paint)
+                        }
+                    }
+                    Glyph.MIC -> {
+                        // The capsule, the cradle arc under it, and the stem to its foot.
+                        val capW = d * 0.11f
+                        canvas.drawRoundRect(
+                            RectF(cx - capW, cy - d * 0.26f, cx + capW, cy + d * 0.08f),
+                            capW, capW, paint,
+                        )
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = d * 0.07f
+                        paint.strokeCap = Paint.Cap.ROUND
+                        val arcR = d * 0.21f
+                        canvas.drawArc(
+                            RectF(cx - arcR, cy - arcR - d * 0.02f, cx + arcR, cy + arcR - d * 0.02f),
+                            15f, 150f, false, paint,
+                        )
+                        canvas.drawLine(cx, cy + d * 0.19f, cx, cy + d * 0.28f, paint)
+                        canvas.drawLine(cx - d * 0.13f, cy + d * 0.28f, cx + d * 0.13f, cy + d * 0.28f, paint)
+                        paint.style = Paint.Style.FILL
+                    }
+                }
+            }
+        }
+
+        /**
+         * The red recording dot at the ring's upper right. Its radius follows the voice level between
+         * a floor and a cap, so a silent room still shows the dot and a loud one cannot grow it past
+         * the canvas.
+         */
+        private inner class RecDotView(context: Context) : View(context) {
+            var level: Float = 0f
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+            override fun onDraw(canvas: Canvas) {
+                if (width == 0) return
+                val cx = width / 2f
+                val cy = height / 2f
+                val r = sdpf(3.5f) + level.coerceIn(0f, 1f) * sdpf(3.5f)
+                paint.color = Color.WHITE
+                canvas.drawCircle(cx, cy, r + sdpf(1.5f), paint)
+                paint.color = color(R.color.dictate_overlay_recording)
+                canvas.drawCircle(cx, cy, r, paint)
+            }
+        }
+
+        /**
+         * The pale-pink voice glow behind the face while recording (customization #24). Its radius
+         * follows the level up to a cap that stays inside the canvas; the face does not grow.
+         */
+        private inner class GlowView(context: Context) : View(context) {
+            var glowColor: Int = RECORD_GLOW_PINK
+            var level: Float = 0f
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+            override fun onDraw(canvas: Canvas) {
+                if (level <= 0.01f || width == 0) return
+                val cx = width / 2f
+                val cy = height / 2f
+                val coreRadiusPx = coreSize / 2f
+                val glowR = coreRadiusPx + sdpf(2f) + level.coerceIn(0f, 1f) * sdpf(6f)
+                if (glowR <= coreRadiusPx) return
+                val inner = (coreRadiusPx / glowR).coerceIn(0f, 0.95f)
+                val a = (70 + level * 160f).toInt().coerceIn(0, 255)
                            val rgb = glowColor and 0x00FFFFFF
                            val cIn = rgb or (a shl 24)
                            paint.shader = RadialGradient(
@@ -3568,6 +3856,9 @@ if (!show) {
         private const val FACE_BITMAP_PX = 512
         private const val FACE_SCALE = 0.85f
         private const val FACE_DISC_COLOR = 0xFFFFFEF1.toInt()
+
+        /** The pale-pink recording glow behind the character face (customization #24). */
+        private const val RECORD_GLOW_PINK = 0xFFFFB7C9.toInt()
 
         /** Aurora orb (#253): three blobs, started apart and orbiting at rates that never quite repeat. */
         private const val FULL_TURN = 6.2831855f
